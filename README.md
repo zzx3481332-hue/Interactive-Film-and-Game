@@ -1,0 +1,69 @@
+# 越界 · 互动电影试玩版
+
+《越界》是一个可以在电影动作中暂停、说话和改写剧情的网页影游 Demo。玩家在钢厂、森林与龙城之间穿行，带走物品和记忆，尝试不同结局。
+
+本仓库保存的是已实现的 **HTML5 视频 + Three.js + Node.js + 大语言模型** 方案，没有使用 UE5 或 Unity。人物和动作是视频，悬停时的透视网格和粒子在浏览器实时渲染。拖动可产生视差，不能绕到角色背后。
+
+## 本机快速启动
+
+准备 Node.js 22 或更高版本。仓库内已有十段独立生成的影片和前端依赖，无需 npm install、模型密钥或额外下载游戏引擎。
+
+```sh
+git clone https://github.com/zzx3481332-hue/Interactive-Film-and-Game.git
+cd Interactive-Film-and-Game
+node server.mjs
+```
+
+在 Chrome 打开 [本机试玩页](http://127.0.0.1:19571/)，建议横屏。无需登录即可用预制镜头和本地规则探索。不要直接双击 HTML 文件。
+
+## 这套框架如何工作
+
+| 模块 | 作用 | 对应代码 |
+| --- | --- | --- |
+| 播放器 | 预载下一段、暂停、恢复，衔接首尾帧 | [camera.mjs](dist/camera.mjs) |
+| 时间悬停 | 取当前画面投到 Three.js 网格，叠加视差、火星、天气和提示音 | [depth.mjs](dist/depth.mjs)、[fx.mjs](dist/fx.mjs) |
+| 交互和故事 | 处理光点、自由输入、物品、记忆、旅程回溯和结局 | [game.mjs](dist/game.mjs)、[world.mjs](dist/world.mjs) |
+| 服务和模型 | Node.js 提供媒体分段读取、访问码校验和模型转发 | [server.mjs](server.mjs)、[engine.mjs](engine.mjs) |
+| 镜头生成 | 从暂停时间取帧，提交、去重、轮询并保存生成结果 | [jobs.mjs](jobs.mjs) |
+| 影片制作 | 支线提示词、高清动作接拍和成片校验 | [production.mjs](production.mjs)、[relay.mjs](relay.mjs)、[check-film.mjs](check-film.mjs) |
+
+玩家点线索时直接走剧情规则。自由输入时，前端会把当前场景、已有物品和近期行动交给服务端，模型返回行动意图、台词、记忆、天气和分镜建议。游戏规则决定是否能进入某个结局。模型不可用时会回退到本地规则，旅程保存在当前浏览器中。
+
+## 进入影片
+
+- 等到陆川悬停，轻触画面或按空格。鼠标移动或手指拖动产生有限视差，Esc 或再点空白处收起操作。
+- 点「飞越三界」接上三段动作。途中点一下，停住人物，再点「继续飞行」从刚才的动作恢复。
+- 按 Enter 打开输入，输入“让火星倒流，记住我给纸鹤取的名字是阿七”。换到森林后问“你还记得纸鹤叫什么吗？”。旅程记录里能看到回复来源和道具。
+- 试试调查吊链、去森林触摸苔石、再去龙城敲钟；没拿苔石，结局不同。也可以在龙城呼唤巨龙，再乘龙离开。打开书本图标可回到以前的任一步。
+- 胶片图标打开创作面板。对话会给出分镜草稿，可自行修改，生成需要第二次确认并消耗供应商额度。视频从当前镜头取帧续拍，图片按 4K 请求（尚未验收出图）。任务完成后可进入新镜头，文字继续推进故事；地图可离开。若任务显示「结果未确认」，不要重复提交。
+- 模型只在开放输入时调用；点击现有场景和回溯不调用。模型不可用时会提示并改用简单规则，不会把规则对话标成模型回答。
+
+## 可选模型和部署
+
+需要视频接拍或完整测试时，请将 FFmpeg 和 ffprobe 加入 PATH。模型由 AnyFast 转发，在启动 Node.js 进程前设置对应环境变量即可。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `STORY_KEY` | 对话和图片模型的服务端密钥 |
+| `VIDEO_KEY` | 视频模型的服务端密钥 |
+| `FILM_DATA` | 生成结果和任务状态目录，默认 `runtime/jobs` |
+| `ACCESS` | HTTPS 部署的独立试玩码。默认本机 HTTP 模式不要设置 |
+
+服务端读取 STORY_KEY、VIDEO_KEY、ACCESS、FILM_DATA。生产环境 NODE_ENV=production，缺访问码拒绝启动。服务仅监听 127.0.0.1，/boundary/ 由 nginx 反向代理，Cookie 为 HttpOnly、Secure、SameSite=Strict。任何登录凭据、.env、生成回执、访问码都不能打包到 dist。
+
+[部署示例](deploy/) 提供 systemd 服务单元和 nginx 路径配置。试玩访问码是共享的，访客共用调用额度。仓库不包含生产主机信息、凭据或运行数据。制作脚本的提交开关可能产生付费请求，日常启动无需运行它们。
+
+## 验证
+
+```sh
+node --test
+node check-film.mjs
+```
+
+前者覆盖剧情状态、接口、模型请求结构与取帧，后者核对十段成片及主线首尾接缝。两条命令都不会提交付费生成。另可保持本机服务运行，在已安装 Google Chrome、Python Playwright 和 Pillow 的 Windows 环境运行 `python test/browser.py --film --sample --hd`。脚本使用 Chrome CDP。指定 HTTPS 试玩地址时需要本机的 `runtime/access.txt`；再加 `--live` 会发出两次真实对话请求。
+
+## 制作记录
+
+四段主线：forge → leap → glide → soar，Seedance 2.0 标准版 1080p，生成提示及接拍逻辑见 relay.mjs。旧的动作样片不会随主线发布。其余六段支线为独立生成的约四秒短片，含森林、龙城、陆川近景、纸鹤和两段结局，使用 Seedance Fast 480p 档；不是全片 1080p。production.mjs 与 engine.mjs 的 sample 保留早期分镜提示，切勿把制作命令当作日常运行命令。未使用用户参考视频的图像或声音。
+
+人物动作和运镜是模型生成的影片，暂停态使用 Three.js 的分层网格、透视相机和实时粒子，并非 UE5 可自由环绕的骨骼场景。视频源无声，打开声音后有合成提示音。Lucide 与 Three.js 的许可文件随本地脚本保存。交互采用 Vue Bits ClickSpark 的原理、Uiverse 加载点、Reicon 文件图标、Lucide 图标及 AI Elements 单行提示词输入的原生适配。

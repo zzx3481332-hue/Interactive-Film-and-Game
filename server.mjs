@@ -1,0 +1,102 @@
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {createHash,timingSafeEqual} from 'node:crypto'
+import {director,models} from './engine.mjs'
+import {start,places,clean} from './dist/world.mjs'
+import {begin,data,initJobs,readJob,visible} from './jobs.mjs'
+const hash=x=>createHash('sha256').update(x).digest()
+const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
+function sendFile(req,res,f){
+ if(!fs.existsSync(f))return res.writeHead(404).end()
+ const size=fs.statSync(f).size
+ const m=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'')
+ const start=m?Number(m[1]):0,end=m&&m[2]?Math.min(Number(m[2]),size-1):size-1
+ if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+size}).end()
+ const slice={'Content-Type':types[f.split('.').pop()],'Accept-Ranges':'bytes','Content-Length':end-start+1}
+ if(m)slice['Content-Range']='bytes '+start+'-'+end+'/'+size
+ if(f.endsWith('mp4'))slice['Cache-Control']='private,max-age=7200'
+ res.writeHead(m?206:200,slice)
+ if(req.method==='HEAD')return res.end()
+ fs.createReadStream(f,{start,end}).on('error',()=>res.destroy()).pipe(res)
+}
+function stateOf(s){
+ if(!s||!Object.hasOwn(places,s.place)||!Array.isArray(s.history)||!Array.isArray(s.memories))return
+ const out=start()
+ for(const k of ['items','props','memories','seen'])out[k]=Array.isArray(s[k])?s[k].slice(-10).map(x=>clean(x,48)):[]
+ if(clean(s.realm?.label,120))out.realm={label:clean(s.realm.label,120)}
+ out.flow=clean(s.flow,12);out.motion=clean(s.motion,44)
+ out.place=s.place;out.line=clean(s.line,115);out.weather=clean(s.weather,12);out.turn=Number(s.turn)||0;out.bond=Number(s.bond)||0
+ out.history=s.history.slice(-5).map(x=>({action:clean(x?.action,240),line:clean(x?.line,115)}))
+ return out
+}
+export function createService({access=process.env.ACCESS,secure=!!access}={}){
+ const token=hash('film:'+access).toString('hex'),counts=new Map()
+ let inFlight=0
+ function allow(kind,n,ms){
+  let c=counts.get(kind)
+  if(!c||c.until<Date.now())counts.set(kind,c={count:0,until:Date.now()+ms})
+  return ++c.count<=n
+ }
+ return http.createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','private,no-store')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Referrer-Policy','no-referrer')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'")
+  const json=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
+  try{
+   const url=new URL(req.url,'http://127.0.0.1'),p=url.pathname.slice(1)
+   const ok=!access||(req.headers.cookie||'').split(/;\s*/).includes('boundary_session='+token)
+   if(req.method==='POST'){
+    if((req.headers.origin&&req.headers.origin!==(secure?'https://':'http://')+req.headers.host)||!req.headers['content-type']?.startsWith('application/json'))return json(403,{})
+    let raw=''
+    req.setEncoding('utf8')
+    for await(const c of req){raw+=c;if(raw.length>18000)return json(413,{})}
+    let body
+    try {body=JSON.parse(raw)}catch{return json(400,{})}
+    if(!body||typeof body!=='object')return json(400,{})
+    if(p==='api/login'){
+     if(!allow('gate',30,60000))return json(429,{})
+     if(!access||typeof body.code!=='string'||!timingSafeEqual(hash(access),hash(body.code)))return json(403,{})
+     res.setHeader('Set-Cookie','boundary_session='+token+'; HttpOnly; SameSite=Strict; Path='+(secure?'/boundary/; Secure':'/')+'; Max-Age=1209600')
+     return json(200,{ok:true})
+    }
+    if(!ok)return json(401,{})
+    let s=stateOf(body.state)
+    if(!s)return json(400,{})
+    if(p==='api/story'){
+     let text=clean(body.text,260)
+     if(!text)return json(400,{})
+     if(!process.env.STORY_KEY)return json(503,{error:'offline'})
+     if(inFlight>2||!allow('chat',15,60000)||!allow('day',250,86400000))return json(429,{})
+     inFlight++
+     try{return json(200,await director(s,text))}finally{inFlight--}
+    }
+    if(p==='api/render'){
+     const {kind}=body
+     if(!['image','video'].includes(kind)||body.confirm!==true||!clean(body.prompt,500))return json(400,{})
+     if(!process.env[kind==='image'?'STORY_KEY':'VIDEO_KEY'])return json(503,{})
+     const prompt='Widescreen live-action magical realism, cinematic lighting, no UI, lettering or watermark. '+clean(body.prompt,500)
+     return json(202,begin(kind,prompt,kind==='video'?body.frame:null))
+    }
+    return json(404,{})
+   }
+   if(!['HEAD','GET'].includes(req.method))return json(405,{})
+   if(!ok){
+    if(p===''||p==='login.js'||p==='login.css')return sendFile(req,res,'dist/'+(p||'gate.html'))
+    return json(401,{})
+   }
+   if(p==='api/info')return json(200,{models,story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
+   if(p.startsWith('api/job/')){const j=readJob(p.slice(8));return j?json(200,visible(j)):json(404,{})}
+   if(/^art\/(sample|[0-9a-f]{32})\.(mp4|jpg|png|webp)$/.test(p))return sendFile(req,res,path.join(data,p.slice(4)))
+   if(p===''||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))
+   json(404,{})
+  }catch(e){if(!res.headersSent)json(e.message==='busy'||e.message==='limit'?429:502,{error:['busy','limit'].includes(e.message)?e.message:'provider'})}
+ })
+}
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+ if(process.env.NODE_ENV==='production'&&!process.env.ACCESS)throw Error('Missing private gate')
+ initJobs()
+ createService().listen(19571,'127.0.0.1',()=>console.log('Boundary listening 127.0.0.1:19571'))
+}

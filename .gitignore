@@ -1,0 +1,17 @@
+node_modules/
+runtime/
+artifacts/
+.env
+.env.*
+*.env
+*.key
+*.pem
+__pycache__/
+deploy/install.sh
+*.log
+*.part
+dist/generated/
+.impeccable/review/
+production/
+hd/
+.impeccable/**/roll.json

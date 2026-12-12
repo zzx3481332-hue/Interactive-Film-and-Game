@@ -1,0 +1,80 @@
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import fs from 'node:fs'
+import path from 'node:path'
+import {createHash} from 'node:crypto'
+import {submitVideo,lookup,makeImage,materialize} from './engine.mjs'
+export const data=process.env.FILM_DATA||path.resolve('runtime/jobs')
+const busy=new Set()
+export function initJobs(){
+ fs.mkdirSync(data,{recursive:true})
+ for(const f of fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n))){
+  const j=readJob(f.split('.')[0])
+  if(j.status==='pending'&&j.upstream)poll(j)
+  else if(j.status==='pending')save({...j,status:'uncertain'})
+ }
+}
+const file=id=>path.join(data,id+'.json')
+function save(j){
+ fs.writeFileSync(file(j.id)+'.tmp',JSON.stringify(j),{mode:0o600})
+ fs.renameSync(file(j.id)+'.tmp',file(j.id))
+ return j
+}
+export function readJob(id){
+ if(!/^[a-f0-9]{32}$/.test(id)||!fs.existsSync(file(id)))return null
+ return JSON.parse(fs.readFileSync(file(id),'utf8'))
+}
+export function visible({id,kind,status,asset}){return {id,kind,status,asset}}
+async function finish(j,payload){
+ const bytes=await materialize(payload,j.kind)
+ const ext=j.kind==='video'?'mp4':bytes[0]===255?'jpg':bytes[0]===82?'webp':'png'
+ const name=j.id+'.'+ext
+ fs.writeFileSync(path.join(data,name),bytes)
+ save({...j,asset:'art/'+name,status:'ready'})
+}
+async function poll(j){
+ if(busy.has(j.id))return
+ busy.add(j.id)
+ try{
+  const info=await lookup(j.upstream)
+  if(info.failed){save({...j,status:'failed'});return}
+  if(info.url){await finish(j,info);return}
+ }catch(e){console.warn('poll',j.id,e.name)}
+ finally{busy.delete(j.id)}
+ if(Date.now()-j.at>3600000)save({...j,status:'uncertain'})
+ else setTimeout(()=>poll(j),9000).unref()
+}
+function sourceFile({src,time}){
+ if(!Number.isFinite(time)||time<0||time>30)throw Error('invalid_frame')
+ let file
+ if(/^media\/(forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
+ else if(/^art\/[0-9a-f]{32}\.mp4$/.test(src))file=path.join(data,src.slice(4))
+ if(!file||!fs.existsSync(file))throw Error('invalid_frame')
+ return file
+}
+export async function sourceFrame(frame){
+ const file=sourceFile(frame)
+ const {stdout}=await promisify(execFile)('ffmpeg',['-v','error','-threads','2','-ss',String(Math.max(0,frame.time-1/24-.002)),'-i',file,'-frames:v','1','-q:v','2','-c:v','mjpeg','-f','image2pipe','pipe:1'],{encoding:'buffer',maxBuffer:3000000,timeout:12000,windowsHide:true})
+ if(stdout.length<1000)throw Error('empty_frame')
+ return 'data:image/jpeg;base64,'+stdout.toString('base64')
+}
+export function renderID(kind,prompt,frame){
+ return createHash('sha256').update(JSON.stringify([kind,prompt,frame?.src,frame?.time])).digest('hex').slice(0,32)
+}
+export function begin(kind,prompt,frame){
+ if(frame)sourceFile(frame)
+ const id=renderID(kind,prompt,frame)
+ const prior=readJob(id)
+ if(prior)return visible(prior)
+ const recent=fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>readJob(n.slice(0,32))).filter(j=>j.at>Date.now()-86400000)
+ if(recent.some(j=>j.kind===kind&&j.status==='pending'))throw Error('busy')
+ if(recent.filter(j=>j.kind===kind).length>=(kind==='video'?6:12))throw Error('limit')
+ const j=save({id,kind,at:Date.now(),status:'pending'})
+ ;(async()=>{
+  try{
+   if(kind==='image')await finish(j,await makeImage(prompt))
+   else {j.upstream=await submitVideo(prompt,undefined,frame?await sourceFrame(frame):'');save(j);await poll(j)}
+  }catch(e){console.warn('create',j.id,e.name);save({...j,status:/^provider_4/.test(e.message)?'failed':'uncertain'})}
+ })()
+ return visible(j)
+}
