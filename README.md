@@ -4,6 +4,14 @@
 
 本仓库保存的是已实现的 **HTML5 视频 + Three.js + Node.js + 大语言模型** 方案，没有使用 UE5 或 Unity。人物和动作是视频，悬停时的透视网格和粒子在浏览器实时渲染。拖动可产生视差，不能绕到角色背后。
 
+## 与 Hexwave 的关系
+
+**《越界》独立运行，不是 Hexwave 的分支。** 仓库没有合入 Hexwave 源码或子模块，启动、改剧情和制作镜头都不需要安装它。
+
+[Hexwave 的 GitHub 仓库](https://github.com/Jaskowicz1/hexwave) 已归档，作者将开发迁至 [Codeberg](https://codeberg.org/Jaskowicz/hexwave)。核对的是 [`e39eb11`](https://codeberg.org/Jaskowicz/hexwave/src/commit/e39eb11f760416526dce930db81052783efad6e6)：其 [CMake 工程](https://codeberg.org/Jaskowicz/hexwave/src/commit/e39eb11f760416526dce930db81052783efad6e6/CMakeLists.txt) 构建 C++ 桌面程序，[视频数据结构](https://codeberg.org/Jaskowicz/hexwave/src/commit/e39eb11f760416526dce930db81052783efad6e6/include/engine/video.h) 描述片段、下一段、选项和显示时机。
+
+我们需要玩家直接在浏览器里停住画面、自由输入、跨场景记忆和从暂停帧续拍。现有播放器和剧情规则已负责片段跳转；叠加第二套播放器会让暂停位置和分支状态更难保持一致。若以后要让编剧用桌面工具编排分支，优先评估**离线导入**：把视频 ID 映射为本项目的镜头名、把选项映射为行动，保留本项目对道具、记忆和结局的判断。目前没有实现 Hexwave 工程导入。
+
 ## 本机快速启动
 
 准备 Node.js 22 或更高版本。仓库内已有十段独立生成的影片和前端依赖，无需 npm install、模型密钥或额外下载游戏引擎。
@@ -15,6 +23,26 @@ node server.mjs
 ```
 
 在 Chrome 打开 [本机试玩页](http://127.0.0.1:19571/)，建议横屏。无需登录即可用预制镜头和本地规则探索。不要直接双击 HTML 文件。
+
+第一次验证：等钢厂镜头悬停，点击画面 →「飞越三界」→ 飞行中再点一次 →「继续飞行」。应当看到人物停在当前姿势、粒子继续移动，恢复后从原位置接着播放。终端按 Ctrl+C 停服。
+
+自由输入与接拍是两条不同路径。要启用在线对话，在服务端设置 `STORY_KEY` 后重启；要启用视频续拍，另设 `VIDEO_KEY` 并安装 FFmpeg。没有密钥时仍可走预设分支，但不能用本地规则验证大模型记忆。模型配置见下文。
+
+## 修改基线
+
+功能对照版本为 [`4f89feb`（网页试玩版）](https://github.com/zzx3481332-hue/Interactive-Film-and-Game/commit/4f89febf254b00ad582a1cd10772b66ae7b6f9da)。日常开发从本仓库最新的 `origin/main` 开分支，不从 Hexwave 开始，也不必回退到旧提交。以下命令在克隆目录执行，分支名可自选：
+
+```sh
+git fetch origin
+git switch -c feature/forest-story origin/main
+git diff --stat 4f89feb HEAD
+```
+
+这里的 `dist/` 是**直接维护的前端源码和片库**，不是构建后可删除的输出。修改时按下列边界验收：
+
+- **改剧情或结局**：从 [world.mjs](dist/world.mjs) 的 `places`、`play()`、`sequence()` 入手，在 [剧情测试](test/world.test.mjs) 验证不同道具和回溯路径。模型可建议行动，不能跳过结局条件。
+- **改镜头或悬停**：主线顺序为 `forge → leap → glide → soar`。增删镜头时同步检查 [播放衔接](dist/camera.mjs)、[接拍取帧白名单](jobs.mjs) 和 [影片清单](check-film.mjs)。保留暂停时播放时间不变、粒子仍动、恢复不重播的行为。
+- **改模型或任务**：在 [engine.mjs](engine.mjs) 和 [jobs.mjs](jobs.mjs) 修改服务端适配，保留生成前确认、任务去重和未确认结果不自动重提的规则。不要把提供商密钥写进前端。
 
 ## 这套框架如何工作
 
