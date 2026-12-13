@@ -40,8 +40,12 @@ try:
    r.fulfill(status=202,json=receipt())
   page.route('**/api/render',render)
   legacy=dict(film='hold',status='ready',title='云海失重 · 云中回声',frame=dict(src='media/cloudhold.mp4',time=35.375),joinTime=35.375,asset='media/touch1.mp4')
-  page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[legacy]+([receipt()] if renders else [])}))
-  if not remote or '--pause' in sys.argv or '--recovery' in sys.argv:page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
+  history=[legacy]
+  if '--rail' in sys.argv:
+   history.append(dict(film='hold',kind='video',run='a'*32,status='ready',title='云海失重 · 白鲸赴援',
+    frame=dict(src='media/cloudhold.mp4',time=39.75),joinTime=40.25,asset='media/touch1.mp4'))
+  page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else [])}))
+  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   page.goto(base,wait_until='domcontentloaded')
   if remote and page.locator('#code').count():
@@ -61,8 +65,52 @@ try:
   def shot(name):
    page.screenshot(path=out/(prefix+name+'.jpg'),quality=90)
   wait('master.currentTime>.3 && !master.paused')
-  assert page.locator('#rail,#patience,#scene,#choices,#extras,#next').count()==0
-  assert page.locator('button:visible').count()==2
+  assert page.locator('#patience,#scene,#choices,#extras,#next').count()==0
+  assert page.locator('#controls button:visible').count()==2
+  assert page.is_visible('#rail'), 'restore the chapter and branch rail'
+  assert page.locator('#rail [data-chapter]').all_text_contents()==['神殿盗灯','飞象追风','南迪踏云','断桥凝时','云海失重','金翼归城']
+  if '--rail' in sys.argv:
+   assert page.is_visible('#nodes') and page.inner_text('#progress')=='1 / 6'
+   click('#fold')
+   assert not page.is_visible('#nodes') and check('!master.paused')
+   page.reload(wait_until='domcontentloaded')
+   wait("master.currentTime>.2 && !master.paused")
+   assert page.get_attribute('#fold','aria-expanded')=='false'
+   click('#fold')
+   click('[data-chapter=storm]')
+   wait("master.currentTime>=19 && master.currentTime<27 && !master.paused")
+   assert page.get_attribute('[data-chapter=storm]','aria-current')=='step'
+   assert page.is_disabled('[data-chapter=rescue]')
+   click('[data-chapter=fall]')
+   wait("game.dataset.mode==='held' && !master.seeking")
+   assert check('master.currentTime===35.375 && master.paused')
+   assert page.inner_text('#progress')=='5 / 6'
+   page.wait_for_selector('#branches button:has-text("云中回声")')
+   page.wait_for_timeout(480)
+   shot('rail')
+   click('#fork')
+   assert page.is_visible('#idea') and not renders
+   page.fill('#idea','白鲸')
+   page.reload(wait_until='domcontentloaded')
+   page.wait_for_selector('#idea')
+   assert page.is_visible('#backToHold') and page.input_value('#idea')=='白鲸'
+   click('#backToHold')
+   assert check("game.dataset.mode==='held' && master.paused")
+   page.set_viewport_size(dict(width=390,height=844))
+   page.wait_for_timeout(390)
+   shot('rail-mobile')
+   assert check('rail.getBoundingClientRect().right<=innerWidth && rail.getBoundingClientRect().bottom<lamp.getBoundingClientRect().top')
+   page.set_viewport_size(dict(width=1440,height=810))
+   click('#branches button:has-text("白鲸赴援")')
+   wait("game.dataset.mode==='branch' && !take.paused && take.currentTime>.35")
+   assert check("master.paused && !document.querySelector('#pauseMenu').offsetWidth")
+   wait("game.dataset.mode==='end' && master.ended")
+   assert page.inner_text('#progress')=='6 / 6' and check("game.dataset.blacked==='true'")
+   click('[data-chapter=bridge]')
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>=27.5 && master.currentTime<31")
+   assert not page.is_visible('#ending') and not renders and not errors,errors
+   print('PASS Chrome: chapter rail, fold/reload, seek, draft, branch, blink, end, revisit; no new submission')
+   sys.exit(0)
   def choose(value):
    click('#model')
    click('#modelList [value="'+value+'"]')
@@ -83,6 +131,7 @@ try:
    recover()
    wait("game.dataset.mode==='rescue'")
    assert page.is_visible('#finish'), 'failed receipt must allow the original ending'
+   wait("document.querySelector('#branches [data-status=failed]')?.disabled")
    page.wait_for_timeout(490)
    shot('failed')
    finish()
@@ -92,6 +141,7 @@ try:
    failed=False
    recover()
    wait("game.dataset.mode==='waiting'")
+   wait("document.querySelector('#branches [data-status=pending]')?.disabled")
    finish()
    ready=True
    click('#refresh')
@@ -228,7 +278,7 @@ try:
    shot(name)
    wait("game.dataset.mode==='held'")
    assert check("master.paused && master.currentTime===35.375")
-  click('#legacy button')
+  click('#branches button:has-text("云中回声")')
   wait("game.dataset.mode==='touch' && take.currentTime>1")
   wait("game.dataset.mode==='film' && master.currentTime>35.55 && !master.paused")
   wait("game.dataset.mode==='rescue' && !master.seeking")
@@ -258,6 +308,7 @@ try:
   shot('waiting')
   ready=True
   wait("game.dataset.mode==='branch' && !take.paused")
+  wait("document.querySelector('#branches [data-status=ready][title=白鲸赴援]')!=null",4000)
   wait('take.currentTime>.6')
   page.mouse.click(720,405)
   assert check('take.paused && master.paused') and page.is_visible('#resume')

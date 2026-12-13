@@ -22,6 +22,17 @@
  <div id="depth"></div>
  <canvas id="air"></canvas>
  <div id="lids" hidden></div>
+ <nav id="rail" aria-label="剧情导航">
+  <button id="fold" aria-expanded="true" aria-controls="nodes">
+   <svg viewBox="0 0 44 32" aria-hidden="true"><use href="#lotus"/></svg>
+   主线 <span id="progress">1 / 6</span><i data-lucide="chevron-up"></i>
+  </button>
+  <div id="nodes"></div>
+  <div id="branches" role="group" aria-label="云海失重支线">
+   <div id="clips"></div>
+   <button id="fork"><i data-lucide="git-branch"></i>拍支线</button>
+  </div>
+ </nav>
  <nav id="controls" aria-label="播放设置">
   <button id="sound" title="开启声音" aria-label="开启声音"><i data-lucide="volume-x"></i></button>
   <button id="full" title="全屏" aria-label="全屏"><i data-lucide="maximize"></i></button>
@@ -32,7 +43,6 @@
   </filter>
  </svg>
  <footer>
-  <div id="legacy" class="shelf" aria-label="断桥支线"></div>
   <section id="caption" role="status" aria-live="polite" hidden>
    <span>旁白</span>
    <p id="line" hidden></p>
@@ -73,7 +83,9 @@
   </section>
  </footer>
  <dialog id="panel" aria-labelledby="heading" aria-describedby="status">
-  <header><svg viewBox="0 0 44 32" aria-hidden="true"><path id="lotus" d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>云海失重 <b></b> AI 支线</header>
+  <header><svg viewBox="0 0 44 32" aria-hidden="true"><path id="lotus" d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>云海失重 <b></b> AI 支线
+   <button type="button" id="backToHold" aria-label="返回断桥" title="返回断桥" hidden><i data-lucide="x"></i></button>
+  </header>
   <h1 id="heading">谁来接住他？</h1>
   <form id="studio">
    <div id="field">
