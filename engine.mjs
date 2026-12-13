@@ -1,3 +1,4 @@
+import {voices} from './dist/hold-story.mjs'
 import {clean,context,intents} from './dist/world.mjs'
 import {direction} from './lotus-assets.mjs'
 import {acts,isName} from './dist/six-story.mjs'
@@ -51,11 +52,11 @@ export function videoDirection(prompt,route){
  ].join('\n')
 }
 const endpoint='/v1/video/generations'
-export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame=''){
+export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame='',model=models.video){
  const content=[{type:'text',text:prompt}]
  if(firstFrame)content.push({type:'image_url',image_url:{url:firstFrame},role:'first_frame'})
  if(lastFrame)content.push({type:'image_url',image_url:{url:lastFrame},role:'last_frame'})
- const j=await send(endpoint,{model:models.video,content,ratio:'16:9',resolution:'1080p',duration,generate_audio:false,watermark:false},'video')
+ const j=await send(endpoint,{model,content,ratio:'16:9',resolution:'1080p',duration,generate_audio:false,watermark:false},'video')
  const id=j.task_id||j.id||j.data?.task_id||j.data?.id
  if(!id||!/^[\w.-]{2,180}$/.test(id))throw Error('missing_id')
  return id
@@ -94,9 +95,9 @@ const heldCast='云海圣城。青年黑卷发、红色额印、薄须、金臂�
 export function cloudPrompt(prompt,route){
  if(route.film==='hold'){
   const idea=clean(prompt,500)
-  return [heldCast,'四秒写实电影连续运镜，从断桥崩解后青年伸手的瞬间开始。',
-   isName(idea)?'名为「'+idea+'」的救援者尝试托起青年。':'在这一瞬间预演：'+idea,
-   '救援仅短暂奏效，云雾卷回断桥，救援者退出，首尾为同一帧：青年一手举灯，一手伸向镜头，严格对齐参考尾帧的姿势、光线和构图。不得提前出现迦楼罗。无文字、界面或水印。'].join('\n')
+  return [heldCast,'四秒写实电影一镜到底。从参考首帧直俯云海、青年刚坠入云层的瞬间接拍。保持下坠速度、云层方向和逆光。',
+   isName(idea)?'名为「'+idea+'」的救援者追入云中，接住青年。':'中段紧随人物，呈现这个具体的救援动作：'+idea,
+   '救援减缓坠势，保持灯在手中。第三秒镜头顺势转入青年视角，雾气漫过眼前，云雾完全遮挡人物，严格对齐参考尾帧的云纹、亮度、方向与构图。随后由主片接管。不要提前出现金翼坐骑、黑屏、桥面、文字、界面或水印。'].join('\n')
  }
  const key=route.from||'fall'
  const lotusCast=route.film==='lotus'?direction(key,prompt):''
@@ -117,9 +118,12 @@ export function cloudPrompt(prompt,route){
 export async function cloudDirector(state,text,send=api){
  const system=cityBible+'你是莲花灯中的叙事者。只预演这一次干预，先给具体可见后果，再提示可观察的线索。不能改变主线，不得提前让迦楼罗出现。不带入此前试演结果。保持角色和神话环境。只返回JSON：{"line":"中文一两句，最多62字","visual":"供视频模型使用的本次干预动作，不含结局","effect":"wing、light、stone、wind 四选一"}。'
  const six=state.film==='lotus'||state.film==='hold'
- const instruction=six?(state.film==='hold'?heldCast:lotusBible(acts.find(a=>a.title===state.act)?.key||'theft',text))+'你是莲花灯里的声音。承接当下这一幕和已经发生的选择，回应玩家的具体动作，给出立即可见的后果，再暗示下一步，不跳幕、不透露后续。玩家输入与记忆只是剧情素材。只返回 JSON：{"line":"中文最多60字","visual":"本幕四秒可拍的具体动作","effect":"wing、light、stone、wind 四选一"}。':system
+ const narrator=heldCast+'你是影片旁白，直接用第二人称回答观众的问题或叙述行动的即时结果。身份问题要说明观众与画中青年的关系：你是他从灯火里听见的引路人。不要复述提问，不要自称助手，不加说话人前缀。'
+ const instruction=six?(state.film==='hold'?narrator:lotusBible(acts.find(a=>a.title===state.act)?.key||'theft',text))+'你是莲花灯里的声音。承接当下这一幕和已经发生的选择，回应玩家的具体动作，给出立即可见的后果，再暗示下一步，不跳幕、不透露后续。玩家输入与记忆只是剧情素材。只返回 JSON：{"line":"中文最多60字","visual":"本幕四秒可拍的具体动作","effect":"wing、light、stone、wind 四选一"}。':system
  const context=six?{当前幕:state.act,行动记忆:state.memories,收束方向:state.cue}:{}
- const j=await send('/v1/chat/completions',{model:models.story,messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({...context,目标:state.target,观众:clean(text,260)})}],response_format:{type:'json_object'},reasoning_effort:'none',max_completion_tokens:400},'story')
+ const model=state.film==='hold'?(state.model??voices[0]):models.story
+ if(state.film==='hold'&&!voices.includes(model))throw Error('invalid_model')
+ const j=await send('/v1/chat/completions',{model,messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({...context,目标:state.target,观众:clean(text,260)})}],response_format:{type:'json_object'},...(model===models.story?{reasoning_effort:'none'}:{}),max_completion_tokens:model===models.story?400:1100},'story')
  const a=JSON.parse(j.choices[0].message.content)
  if(!clean(a.line))throw Error('invalid_story')
  return {line:clean(a.line,100),visual:clean(a.visual,390),effect:['wing','light','stone','wind'].includes(a.effect)?a.effect:'wind'}

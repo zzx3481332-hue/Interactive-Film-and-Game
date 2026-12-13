@@ -8,10 +8,10 @@ import {at,route as lotusRoute,branchTitle,rescueWindow} from './dist/six-story.
 import {routeFor} from './dist/threads.mjs'
 import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
-import {begin,data,initJobs,readJob,visible,archive,branches} from './jobs.mjs'
+import {begin,data,initJobs,readJob,visible,archive,branches,claimTurn} from './jobs.mjs'
 import {continuation} from './continuity.mjs'
 import {bindAssets} from './lotus-assets.mjs'
-import {hold,chapterAt} from './dist/hold-story.mjs'
+import {hold,chapterAt,voices} from './dist/hold-story.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
@@ -29,10 +29,11 @@ function sendFile(req,res,f){
 }
 function stateOf(s){
  if(s?.film==='lotus'||s?.film==='hold'){
+  if(s.film==='hold'&&s.model!==undefined&&!voices.includes(s.model))return
   const a=s.film==='hold'?chapterAt(s.time):at(s.time)
   if(!a)return
   const memories=Array.isArray(s.memories)?s.memories.slice(-8).map(m=>clean(m,100)):[]
-  return {film:s.film,time:s.time,act:a.title,cue:a.cue,memories,target:clean(s.target,32)}
+  return {film:s.film,model:s.film==='hold'?s.model:undefined,time:s.time,act:a.title,cue:a.cue,memories,target:clean(s.target,32)}
  }
  if(s?.film==='sanctuary')return {film:s.film,target:clean(s.target,32)}
  if(!s||!Object.hasOwn(places,s.place)||!Array.isArray(s.history)||!Array.isArray(s.memories))return
@@ -83,15 +84,22 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     if(p==='api/story'){
      let text=clean(body.text,260)
      if(!text)return json(400,{})
+     const narrated=s.film==='hold'
+     if(narrated&&(!reel||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run)))return json(400,{})
      if(!process.env.STORY_KEY)return json(503,{error:'offline'})
      if(inFlight>2||!allow('chat',15,60000)||!allow('day',250,86400000))return json(429,{})
+     const remaining=narrated?claimTurn(reel,body.run):undefined
+     if(remaining===-1)return json(429,{error:'dialogue_limit',remaining:0})
      inFlight++
-     try{return json(200,await (s.film?cloudDirector:director)(s,text))}finally{inFlight--}
+     try{return json(200,{...await (s.film?cloudDirector:director)(s,text),remaining})}finally{inFlight--}
     }
     if(p==='api/render'){
      const {kind}=body
      if(s.film==='hold'){
-      if(!reel||kind!=='video'||s.time!==hold.time||body.frame?.src!==hold.src||body.frame.time!==hold.time||body.continueFrom!==undefined)return json(400,{})
+      if(!reel||kind!=='video'||s.time!==hold.fall||body.frame?.src!==hold.src||body.frame.time!==hold.fall||
+       body.continueFrom!==undefined||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run))return json(400,{})
+      const existing=branches(reel).find(j=>j.film==='hold'&&j.run===body.run)
+      if(existing)return json(202,existing)
      }else if(body.frame?.src===hold.src)return json(400,{})
      if(body.rescue!==undefined&&(body.rescue!==true||kind!=='video'||s.film!=='lotus'||s.time!==rescueWindow.start))return json(400,{})
      if(!['image','video'].includes(kind)||body.confirm!==true||!clean(body.prompt,500))return json(400,{})
@@ -101,9 +109,10 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const six=s.film==='lotus'
       if(six?(!reel||body.frame?.src!=='media/lotus.mp4'||body.frame.time!==s.time):body.frame?.src==='media/lotus.mp4')return json(400,{})
       if(s.film==='sanctuary'&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
-      const route=s.film==='hold'?{film:'hold',from:'fall',to:'fall',joinTime:hold.time,cue:'回到断桥伸手的瞬间。'}:
+      const route=s.film==='hold'?{film:'hold',from:'fall',to:'rescue',joinTime:hold.join,run:body.run,cue:'云雾漫过视线，金翼即将破云。'}:
        six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
       let cut
+      if(s.film==='hold')cut={model:hold.videoModel,ticket:hash(reel+':'+body.run).toString('hex')}
       if(six){
        const time=Math.min(47.875,8*(1+Math.floor(s.time/8)))
        if(s.time>=time)return json(400,{})

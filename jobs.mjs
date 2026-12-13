@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto'
 import {submitVideo,lookup,makeImage,materialize} from './engine.mjs'
 import {frameJPEG,publishTake} from './continuity.mjs'
 import {hold} from './asset-review.mjs'
-import {hold as master} from './dist/hold-story.mjs'
+import {hold as master,turnLimit} from './dist/hold-story.mjs'
 export const data=process.env.FILM_DATA||path.resolve('runtime/jobs')
 const busy=new Set()
 export function initJobs(){
@@ -62,7 +62,7 @@ async function poll(j){
  else setTimeout(()=>poll(j),9000).unref()
 }
 function sourceFile({src,time}){
- if(src===master.src&&time===master.time&&fs.existsSync('dist/'+src))return 'dist/'+src
+ if(src===master.src&&time===master.fall&&fs.existsSync('dist/'+src))return 'dist/'+src
  if(!Number.isFinite(time)||time<0||(src==='media/lotus.mp4'?time>=48:time>30))throw Error('invalid_frame')
  let file
  if(/^media\/(lotus|sanctuary|forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
@@ -78,6 +78,7 @@ export async function sourceFrame(frame){
  return 'data:image/jpeg;base64,'+stdout.toString('base64')
 }
 export function renderID(kind,prompt,frame,cut){
+ if(cut?.ticket&&frame?.src===master.src)return createHash('sha256').update('rescue:'+cut.ticket).digest('hex').slice(0,32)
  const key=[kind,prompt,frame?.src,frame?.time]
  if(cut)key.push(cut.time,cut.parent?.asset,cut.parent?.index)
  if(cut?.assets)key.push(cut.assets.revision)
@@ -85,8 +86,11 @@ export function renderID(kind,prompt,frame,cut){
 }
 export async function submitShot(prompt,frame,joinTime,send,cut){
  if(frame?.src===master.src){
-  const still=await frameJPEG(sourceFile(frame),Math.round(master.time*24))
-  return submitVideo(prompt,send,still,4,still)
+  if(joinTime!==master.join)throw Error('invalid_frame')
+  const file=sourceFile(frame)
+  const first=await frameJPEG(file,master.fall*24)
+  const last=await frameJPEG(file,master.join*24)
+  return submitVideo(prompt,send,first,4,last,master.videoModel)
  }
  if(cut){
   const file=sourceFile(frame)
@@ -99,14 +103,31 @@ export async function submitShot(prompt,frame,joinTime,send,cut){
  const last=joinTime?await sourceFrame({src:frame.src,time:joinTime}):''
  return submitVideo(prompt,send,first,4,last)
 }
+// Claim synchronously before any upstream await. Only persist a count, not the dialogue.
+export function claimTurn(reel,run,root=data){
+ if(![reel,run].every(v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)))throw Error('invalid_run')
+ const dir=path.join(root,'dialogue')
+ const file=path.join(dir,createHash('sha256').update(reel+':'+run).digest('hex'))
+ const used=fs.existsSync(file)?Number(fs.readFileSync(file,'utf8')):0
+ if(!Number.isInteger(used)||used<0||used>=turnLimit)return -1
+ fs.mkdirSync(dir,{recursive:true,mode:0o700})
+ fs.writeFileSync(file+'.tmp',String(used+1),{mode:0o600})
+ fs.renameSync(file+'.tmp',file)
+ return turnLimit-used-1
+}
+export function checkQuota(recent,kind,cut){
+ // Ticketed rescues have a separate allowance, but share the worker.
+ if(recent.some(j=>j.kind===kind&&j.status==='pending'))throw Error('busy')
+ const count=recent.filter(j=>j.kind===kind&&Boolean(j.cut?.ticket)===Boolean(cut?.ticket)).length
+ if(count>=(kind==='video'?6:12))throw Error('limit')
+}
 export function begin(kind,prompt,frame,joinTime,cut){
  if(frame)sourceFile(frame)
  const id=renderID(kind,prompt,frame,cut)
  const prior=readJob(id)
  if(prior)return visible(prior)
  const recent=fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>readJob(n.slice(0,32))).filter(j=>j.at>Date.now()-86400000)
- if(recent.some(j=>j.kind===kind&&j.status==='pending'))throw Error('busy')
- if(recent.filter(j=>j.kind===kind).length>=(kind==='video'?6:12))throw Error('limit')
+ checkQuota(recent,kind,cut)
  const j=save({id,kind,at:Date.now(),status:'pending',cut})
  ;(async()=>{
   try{

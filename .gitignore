@@ -16,4 +16,7 @@ production/
 hd/
 dist/media/cloudhold.mp4
 dist/media/cloudview.jpg
+dist/media/touch1.mp4
+dist/media/touch2.mp4
+dist/media/touch3.mp4
 .impeccable/**/roll.json

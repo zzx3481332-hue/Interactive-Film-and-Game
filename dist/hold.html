@@ -2,87 +2,81 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>云海圣城 · 断桥凝时</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>云海圣城 · 断桥</title>
 <link rel="stylesheet" href="hold.css">
 <script defer src="lucide.min.js"></script>
 <script type="module" src="hold.mjs"></script>
 </head>
 <body>
-<main id="game" data-mode="film">
- <section id="stage" aria-label="云海圣城">
-  <video id="master" preload="auto" muted playsinline src="media/cloudhold.mp4"></video>
-  <video id="branch" hidden playsinline></video>
-  <canvas id="magic" width="1920" height="1080"></canvas>
-  <div id="marks" hidden>
-   <button class="spot" id="hand" aria-label="手部 · 抓住他的手"><span>手部</span></button>
-   <button class="spot" id="lamp" aria-label="莲花灯 · 握紧莲花灯"><span>莲花灯</span></button>
-   <button class="spot" id="eyes" aria-label="眼睛 · 进入第一视角"><span>眼睛</span></button>
-  </div>
- </section>
- <canvas id="pov" hidden aria-label="第一视角 · 拖动环视"></canvas>
+<main id="game" data-mode="intro">
+ <div id="stage">
+  <video id="master" playsinline muted preload="auto" src="media/cloudhold.mp4"></video>
+  <video id="take" playsinline preload="auto"></video>
+  <section id="marks" aria-label="触摸断桥上的青年" hidden>
+   <button class="spot" id="lamp" aria-label="触摸莲花灯"><span>莲花灯</span></button>
+   <button class="spot" id="hand" aria-label="触摸手指"><span>手指</span></button>
+   <button class="spot" id="eyes" aria-label="主观视角"><span>眼睛</span></button>
+  </section>
+ </div>
  <div id="depth"></div>
  <canvas id="air"></canvas>
- <aside id="rail">
-  <button id="fold" aria-expanded="true" aria-controls="nodes">
-   <svg class="lotus" viewBox="0 0 44 32" aria-hidden="true"><path d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>
-   主线 <span id="progress">1 / 6</span><i data-lucide="chevron-up"></i>
-  </button>
-  <div id="nodes"></div>
- </aside>
- <aside id="patience">
-  <div><i data-lucide="heart-pulse"></i>耐心值 <span><b id="score">80</b> / 100</span></div>
-  <div class="track"><div id="meter"></div></div>
- </aside>
- <footer id="hud">
-  <div id="scene" hidden>
-   <p id="story" aria-live="polite"></p>
-   <div id="choices">
-    <button id="one"><kbd>1</kbd>握紧莲花灯</button>
-    <button id="two"><kbd>2</kbd>抓住他的手</button>
-   </div>
-   <small>拖动看四周　·　按 Enter 自由输入</small>
-  </div>
-  <div id="reply" hidden aria-live="polite"></div>
-  <form hidden id="prompt">
+ <div id="lids" hidden></div>
+ <nav id="controls" aria-label="播放设置">
+  <button id="sound" title="开启声音" aria-label="开启声音"><i data-lucide="volume-x"></i></button>
+  <button id="full" title="全屏" aria-label="全屏"><i data-lucide="maximize"></i></button>
+ </nav>
+ <svg class="filters" width="0" height="0" aria-hidden="true">
+  <filter id="detail" color-interpolation-filters="sRGB">
+   <feConvolveMatrix order="3" kernelMatrix="0 -1 0 -1 12 -1 0 -1 0" divisor="8" preserveAlpha="true"/>
+  </filter>
+ </svg>
+ <footer>
+  <div id="legacy" class="shelf" aria-label="断桥支线"></div>
+  <section id="caption" role="status" aria-live="polite" hidden>
+   <span>旁白</span>
+   <p id="line" hidden></p>
+   <small id="thinking" hidden>正在倾听…</small>
+  </section>
+  <button id="talk" hidden><i data-lucide="message-circle"></i>说话</button>
+  <form id="prompt" hidden>
    <button id="closeTalk" type="button" aria-label="收起对话"><i data-lucide="chevron-down"></i></button>
-   <input id="act" placeholder="说句话，或试一个动作…" autocomplete="off" maxlength="200" aria-label="自由输入">
+   <input id="act" aria-label="说话" autocomplete="off" placeholder="你想对他说什么？" maxlength="200">
+   <small id="remaining" aria-live="polite" title="本轮剩余对话次数"></small>
+   <label class="model">
+    <select id="model" aria-label="语言模型">
+     <option value="gpt-5.4-mini">GPT-5.4 Mini</option>
+     <option value="gpt-6-luna">GPT-6 Luna</option>
+     <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
+     <option value="gpt-6.2-sol">GPT-6.2 Sol</option>
+    </select>
+    <i data-lucide="chevron-down"></i>
+   </label>
    <button id="mic" type="button" aria-label="语音输入" hidden><i data-lucide="mic"></i></button>
    <button id="send" aria-label="发送"><i data-lucide="send"></i></button>
   </form>
-  <nav id="tools">
-   <button id="next"></button>
-   <button id="talk" aria-label="说话"><i data-lucide="message-circle"></i><span>说话</span></button>
-   <button id="snap" aria-label="取景"><i data-lucide="camera"></i><span>取景</span></button>
-   <button id="journal" title="预演记录 · J" aria-label="预演记录"><i data-lucide="book-open"></i></button>
-   <button id="shoot" aria-label="拍支线" title="拍支线"><i data-lucide="video"></i></button>
-   <button id="more" aria-label="更多操作" aria-expanded="false" aria-controls="extras"><i data-lucide="ellipsis"></i></button>
-  </nav>
-  <div id="extras" hidden>
-   <button id="back">回到断桥</button><button id="sound">开启声音</button>
-   <button id="full">全屏</button><button id="reset">从头播放</button>
-  </div>
+  <output id="notice" hidden></output>
+  <button id="retry" hidden></button>
  </footer>
- <nav id="finder" hidden>
-  <button id="return"><i data-lucide="chevron-left"></i>返回定帧</button>
-  <button id="out" aria-label="拉远"><i data-lucide="minus"></i></button>
-  <button id="shutter" aria-label="保存照片" title="拍照 · P"><i data-lucide="camera"></i></button>
-  <button id="in" aria-label="拉近"><i data-lucide="plus"></i></button>
-  <button id="center">重置视角</button>
- </nav>
- <button id="exit" hidden><i data-lucide="chevron-left"></i>返回定帧</button>
- <output id="note" role="status" hidden></output>
+ <dialog id="panel" aria-labelledby="heading" aria-describedby="status">
+  <header><svg viewBox="0 0 44 32" aria-hidden="true"><path d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>云海失重 <b></b> AI 支线</header>
+  <h1 id="heading">谁来接住他？</h1>
+  <form id="studio">
+   <div id="field">
+    <textarea id="idea" maxlength="500" rows="3" required aria-label="救援分镜" placeholder="写一个名字，或描述他被救起的瞬间…" autofocus></textarea>
+    <div class="meta"><span><img src="media/reel.svg" alt=""><strong>Seedance 2.5</strong> · 1080P · 4 秒</span><span id="count">0 / 500</span></div>
+   </div>
+   <p id="status" role="status" aria-live="polite"></p>
+   <div class="action">
+    <small id="cost">生成视频按实际用量计费</small>
+    <button type="button" id="edit" hidden>返回修改</button>
+    <button id="generate" class="gold" disabled>生成救援支线<i data-lucide="arrow-right"></i></button>
+    <button type="button" class="gold" id="confirm" hidden>确认付费生成<i data-lucide="sparkles"></i></button>
+    <button type="button" class="gold" id="check" hidden>查询原任务</button>
+   </div>
+  </form>
+  <div id="saved" class="shelf" aria-label="已生成的救援支线"></div>
+ </dialog>
 </main>
-<dialog id="panel" aria-labelledby="heading">
- <header><h2 id="heading"></h2><button id="closePanel" aria-label="关闭"><i data-lucide="x"></i></button></header>
- <section id="history"></section>
- <form id="studio">
-  <label for="idea">谁来接住青年？<span id="count"></span></label>
-  <textarea maxlength="500" id="idea" rows="3" placeholder="写一个名字，或描述营救的动作…"></textarea>
-  <p>支线收尾 · 云雾卷回断桥，青年执灯伸手，回到这一帧。</p>
-  <div><button type="button" id="restore">还原分镜</button><button id="generate">1080P · 4 秒</button></div>
-  <small id="charge">生成视频按实际用量计费，确认后才会提交。</small>
- </form>
-</dialog>
 </body>
 </html>

@@ -29,7 +29,19 @@ try:
   page.set_default_timeout(65000 if remote else 24000)
   errors=[];renders=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
-  page.route('**/api/render',lambda r:(renders.append('unexpected'),r.abort()))
+  # Exercise the actual media player; only replace the billable generation service.
+  ready=False
+  def receipt():
+   return dict(id='8'*32,run=renders[0]['run'],status='ready' if ready else 'pending',
+    asset='media/touch1.mp4' if ready else None,film='hold',kind='video',title='云海失重 · 白鲸赴援',
+    frame=renders[0]['frame'],joinTime=40.25,to='rescue',**{'from':'fall'})
+  def render(r):
+   renders.append(r.request.post_data_json)
+   r.fulfill(status=202,json=receipt())
+  page.route('**/api/render',render)
+  legacy=dict(film='hold',status='ready',title='云海失重 · 云中回声',frame=dict(src='media/cloudhold.mp4',time=35.375),joinTime=35.375,asset='media/touch1.mp4')
+  page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[legacy]+([receipt()] if renders else [])}))
+  if not remote:page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   page.goto(base,wait_until='domcontentloaded')
   if remote and page.locator('#code').count():
@@ -45,89 +57,121 @@ try:
    raise AssertionError((condition,page.evaluate('[game.dataset.mode,master.currentTime,master.readyState]')))
   click=page.click
   check=page.evaluate
-  prefix='hold-live-' if remote else 'hold-local-'
+  prefix='rescue-live-' if remote else 'rescue-local-'
   def shot(name):
    page.screenshot(path=out/(prefix+name+'.jpg'),quality=90)
-  frames=[]
-  def held():
-   wait("game.dataset.mode==='held' && master.paused && !master.seeking && master.readyState>=2")
-   assert abs(check("master.currentTime")-35.375)<.01
-   assert page.locator('.spot:visible').count()==3
-   # Compare decoded pixels too, not just the element's playback clock.
-   frames.append(check("""() => {
-    const c=document.createElement('canvas')
-    c.width=160;c.height=90;c.getContext('2d').drawImage(master,0,0,160,90)
-    return c.toDataURL()
-   }"""))
-   assert frames[0]==frames[-1],len(frames)
-  wait("master.currentTime>.3 && master.videoWidth===1920 && !master.paused")
-  assert not page.is_visible('#eyes') and not page.is_visible('#pov')
-  if '--full' not in sys.argv:click('[data-chapter=bridge]')
-  wait('master.currentTime>28',timeout=90000)
-  held()
-  page.mouse.move(650,95)
-  page.wait_for_timeout(680)
-  shot('bridge')
-  assert page.is_enabled('#snap'),check('[master.readyState,master.seeking]')
-  click('#snap')
-  wait("game.dataset.mode==='photo'")
-  click('#return')
-  held()
-  for name in ['hand','lamp']:
-   click('#'+name)
-   wait("game.dataset.mode==='"+name+"'")
-   page.wait_for_timeout(800)
-   shot(name)
-   held()
-  click('#eyes')
-  wait("game.dataset.mode==='eyes' && pov.dataset.ready==='true'")
-  page.wait_for_timeout(800)
-  shot('first')
-  page.mouse.move(980,420)
-  page.mouse.down()
-  page.mouse.move(400,320,steps=15)
-  page.mouse.up()
-  page.mouse.wheel(0,-135)
-  assert abs(check('Number(pov.dataset.yaw)'))>.1
-  page.wait_for_timeout(300)
-  shot('eyes')
-  with page.expect_download() as download:click('#shutter')
-  assert download.value.suggested_filename.endswith('.jpg')
-  download.value.save_as(out/(prefix+'photo.jpg'))
-  assert (out/(prefix+'photo.jpg')).stat().st_size>30000
-  page.keyboard.press('Escape')
-  held()
-  assert page.inner_text('#score')=='60'
-  page.keyboard.press('Enter')
-  page.fill('#act','以灯引路')
-  page.keyboard.press('Escape')
+  wait('master.currentTime>.3 && !master.paused')
+  assert page.locator('#rail,#patience,#scene,#choices,#extras,#next,#snap').count()==0
+  assert page.locator('button:visible').count()==2
+  click('#sound')
+  assert not check('master.muted')
+  if '--full' not in sys.argv:check('master.currentTime=34.6')
+  wait("game.dataset.mode==='held' && !master.seeking",90000)
+  assert check("master.paused && master.currentTime===35.375")
+  assert page.locator('.spot:visible').count()==3
+  shot('held')
+  bounds=page.locator('#stage').bounding_box()
+  for x,y in [(600,200),(1090,527)]:
+   page.mouse.move(x,y)
+   page.mouse.down()
+   page.mouse.move(x+18,y+6,steps=4)
+   page.mouse.up()
+   assert page.locator('#stage').bounding_box()==bounds
+   assert check("game.dataset.mode==='held' && master.currentTime===35.375")
   click('#talk')
-  assert page.input_value('#act')=='以灯引路'
+  assert page.input_value('#model')=='gpt-5.4-mini'
+  assert '20' in page.inner_text('#remaining')
+  for option in ['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol']:
+   page.select_option('#model',option)
+   assert page.input_value('#model')==option
+  page.select_option('#model','gpt-5.4-mini')
+  page.fill('#act','我是谁')
+  with page.expect_request('**/api/story') as question:
+   page.keyboard.press('Enter')
+  assert question.value.post_data_json['state']['model']=='gpt-5.4-mini'
+  wait("document.querySelector('#line').textContent.length>5 && !document.querySelector('#line').hidden",60000)
+  assert '旁白' in page.inner_text('#caption')
+  print('narration',check('line.dataset.source'),page.inner_text('#line'),flush=True)
+  assert check("line.dataset.source==='story'")
+  assert '19' in page.inner_text('#remaining')
+  page.wait_for_timeout(460)
+  shot('narration')
+  if not remote:
+   page.select_option('#model','gpt-6-luna')
+   page.reload(wait_until='domcontentloaded')
+   click('#talk')
+   assert page.input_value('#model')=='gpt-6-luna' and '19' in page.inner_text('#remaining')
+   for i in range(19):
+    page.fill('#act','试问'+str(i))
+    page.keyboard.press('Enter')
+    wait("!document.querySelector('#line').hidden")
+   assert page.is_disabled('#send') and page.is_disabled('#act')
+   assert page.inner_text('#remaining')=='余 0 次'
+   page.select_option('#model','gpt-6.1-terra')
+   assert page.is_disabled('#send')
+   # A reload starts muted; sound is enabled only after user input.
+   assert check('master.muted')
+   click('#sound')
+  if page.is_visible('#closeTalk'):click('#closeTalk')
+  for name,i in [('hand',1),('lamp',2),('eyes',3)]:
+   click('#'+name)
+   wait("game.dataset.mode==='touch' && !take.paused && take.currentTime>.45")
+   assert check("take.currentSrc.endsWith('touch%d.mp4') && !take.muted"%i)
+   assert check("Math.abs(take.duration-%d)<.1"%[10,12,15][i-1])
+   wait("take.currentTime>2")
+   shot(name)
+   wait("game.dataset.mode==='held'")
+   assert check("master.paused && master.currentTime===35.375")
+  click('#legacy button')
+  wait("game.dataset.mode==='touch' && take.currentTime>1")
+  wait("game.dataset.mode==='film' && master.currentTime>35.55 && !master.paused")
+  wait("game.dataset.mode==='rescue' && !master.seeking")
+  assert check("master.paused && master.currentTime===39.75")
   page.keyboard.press('Escape')
-  click('#journal')
-  assert '莲花灯' in page.inner_text('#history')
-  page.keyboard.press('Escape')
-  click('#fork')
-  page.fill('#idea','白鲸')
-  page.keyboard.press('Escape')
-  page.set_viewport_size(dict(width=390,height=844))
+  assert page.is_visible('#studio') and not renders
+  assert 'Seedance 2.5' in page.inner_text('#studio')
   page.wait_for_timeout(450)
+  shot('studio')
+  page.set_viewport_size(dict(width=390,height=844))
+  page.fill('#idea','白鲸')
+  assert check('panel.scrollWidth===panel.clientWidth')
   shot('portrait')
-  for el in ['#eyes','#lamp','#hand']:
-   page.locator(el).click(trial=True,timeout=3000)
+  assert check("generate.getBoundingClientRect().bottom<innerHeight")
   page.set_viewport_size(dict(width=1440,height=810))
-  click('#next')
-  wait("master.currentTime>36.05 && !master.paused")
-  wait('master.ended',timeout=45000)
-  click('[data-chapter=fall]')
-  held()
-  assert page.is_enabled('#snap')
   page.reload(wait_until='domcontentloaded')
-  page.wait_for_selector('#marks')
-  held()
-  assert page.inner_text('#score')=='60'
-  assert not renders and not errors,(renders,errors)
-  print('PASS Chrome CDP: 1080p / 849 / hand lamp eyes photo / 60 / draft journal branch / mobile / resume end rewind',flush=True)
+  page.wait_for_selector('#idea')
+  assert page.input_value('#idea')=='白鲸'
+  click('#generate')
+  assert not renders
+  click('#confirm')
+  wait("game.dataset.mode==='waiting'")
+  assert len(renders)==1 and renders[0]['frame']['time']==39.75 and renders[0]['confirm']
+  page.reload(wait_until='domcontentloaded')
+  wait("game.dataset.mode==='waiting'")
+  assert len(renders)==1
+  shot('waiting')
+  ready=True
+  wait("game.dataset.mode==='branch' && !take.paused")
+  wait("game.dataset.mode==='blink'")
+  wait("master.currentTime>40.56")
+  shot('blink')
+  wait("game.dataset.mode==='end'")
+  assert len(renders)==1 and not errors,(len(renders),errors)
+  assert check("game.dataset.blacked==='true' && master.ended")
+  shot('end')
+  check("localStorage.setItem('cloudhold.v2.progress',JSON.stringify({stage:'rescue',run:'e'.repeat(32)}))")
+  page.reload(wait_until='domcontentloaded')
+  click('#saved button')
+  wait("game.dataset.mode==='branch' && !take.paused")
+  wait("game.dataset.mode==='final' && !master.paused && master.currentTime>41.8")
+  wait("master.currentTime>43.94")
+  page.keyboard.press('Space')
+  assert check("master.paused && master.videoWidth===1920 && master.videoHeight===1080")
+  shot('smile')
+  page.keyboard.press('Space')
+  wait("game.dataset.mode==='end'")
+  assert len(renders)==1 and not errors
+  print('PASS Chrome / three real interactions / narrator / gate / simulated generation & reload / blink / ending',flush=True)
 finally:
  for proc in [chrome,server]:
   if proc:
