@@ -44,14 +44,15 @@ try:
    def frame():
     return page.evaluate('[movie.currentSrc,movie.currentTime,movie.paused]')
    origin=frame()
-   assert 'sanctuary.mp4?v=rig1' in origin[0],origin
+   version=os.environ.get('CLOUD_FILM_VERSION','rig1')
+   assert 'sanctuary.mp4?v='+version in origin[0],origin
    assert page.evaluate('movie.videoWidth===1920 && movie.videoHeight===1080')
    assert page.is_visible('#nodes') and page.locator('.stop[aria-current=step]').inner_text().startswith('断桥')
    page.screenshot(path=str(shots/'sanctuary.png'))
    page.click('#nodes .branch')
    assert '白翼' in page.inner_text('#thread')
    page.click('#watch');until('trialFilm.currentTime>.1')
-   assert page.evaluate("trialFilm.currentSrc.includes('whitewing.mp4?v=rig1') && trialFilm.videoWidth===1920")
+   assert page.evaluate("version=>trialFilm.currentSrc.includes('whitewing.mp4?v='+version) && trialFilm.videoWidth===1920",version)
    until('game.dataset.mode==="actions"')
    assert frame()==origin
    page.click('[data-key="lamp"]')
