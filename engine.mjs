@@ -41,6 +41,13 @@ export async function makeImage(prompt,send=api){
  if(!data?.b64_json&&!data?.url)throw Error('missing_image')
  return {url:data.url,b64:data.b64_json}
 }
+export function videoDirection(prompt,route){
+ return [
+  '《越界》时间裂隙的一段连续四秒实拍质感奇幻长镜头。红围巾青年陆川被困在腾跃的一秒里，十七年的时间靠铜哨和钟声相连。',
+  '严格延续首帧人物、姿势、光色与摄影机运动。前段让玩家的创意真实发生，用钢厂火星、森林回声或龙城云雾融合进世界。玩家创意：'+clean(prompt,500),
+  '最后一秒自然引回主线：'+route.cue+' 不代替玩家取得物品、不直接解开时间循环、不揭晓结局。不要跳切、字幕、文字、界面或水印。'
+ ].join('\n')
+}
 const endpoint='/v1/video/generations'
 export async function submitVideo(prompt,send=api,firstFrame='',duration=4){
  const content=[{type:'text',text:prompt}]
@@ -77,4 +84,16 @@ export async function materialize(data,type){
  }
  if(b.length<1000||(type==='video'?b.toString('ascii',4,8)!=='ftyp':!['89504e47','ffd8ff','52494646'].some(p=>b.subarray(0,4).toString('hex').startsWith(p))))throw Error('invalid_media')
  return b
+}
+const cityBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，怀抱燃烧的金色莲花油灯。守卫骑白羽飞象追捕，湿婆骑白牛南迪降临，跨云石桥断裂。青年将坠时凝时。'
+export function cloudPrompt(prompt,route){
+ return [cityBible,'写实奇幻电影四秒连贯运镜，延续首帧、人物面貌、道具和光向。前段只预演观众的干预：'+clean(prompt,500),
+  '结尾转向主线：'+route.cue+' 这是可能性而非结局。不要字幕、界面、标题、现代物件或水印。'].join('\n')
+}
+export async function cloudDirector(state,text,send=api){
+ const system=cityBible+'你是莲花灯中的叙事者。只预演这一次干预，先给具体可见后果，再提示可观察的线索。不能改变主线，不得提前让迦楼罗出现。不带入此前试演结果。保持角色和神话环境。只返回JSON：{"line":"中文一两句，最多62字","visual":"供视频模型使用的本次干预动作，不含结局","effect":"wing、light、stone、wind 四选一"}。'
+ const j=await send('/v1/chat/completions',{model:models.story,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({目标:state.target,观众:clean(text,260)})}],response_format:{type:'json_object'},reasoning_effort:'none',max_completion_tokens:400},'story')
+ const a=JSON.parse(j.choices[0].message.content)
+ if(!clean(a.line))throw Error('invalid_story')
+ return {line:clean(a.line,100),visual:clean(a.visual,390),effect:['wing','light','stone','wind'].includes(a.effect)?a.effect:'wind'}
 }

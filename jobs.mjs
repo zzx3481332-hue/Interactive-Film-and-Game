@@ -47,7 +47,7 @@ async function poll(j){
 function sourceFile({src,time}){
  if(!Number.isFinite(time)||time<0||time>30)throw Error('invalid_frame')
  let file
- if(/^media\/(forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
+ if(/^media\/(sanctuary|forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
  else if(/^art\/[0-9a-f]{32}\.mp4$/.test(src))file=path.join(data,src.slice(4))
  if(!file||!fs.existsSync(file))throw Error('invalid_frame')
  return file
@@ -77,4 +77,29 @@ export function begin(kind,prompt,frame){
   }catch(e){console.warn('create',j.id,e.name);save({...j,status:/^provider_4/.test(e.message)?'failed':'uncertain'})}
  })()
  return visible(j)
+}
+
+// A shared gate is not a player identifier. A separate random browser key
+// addresses the private branch index; job receipts are never returned here.
+function shelf(reel){
+ if(typeof reel!=='string'||!(/^[a-f0-9]{32}$/).test(reel))throw Error('invalid_reel')
+ return path.join(data,'threads',createHash('sha256').update(reel).digest('hex'))
+}
+export function archive(reel,entry){
+ const dir=shelf(reel)
+ if(!/^[a-f0-9]{32}$/.test(entry.id))throw Error('invalid_job')
+ fs.mkdirSync(dir,{recursive:true,mode:0o700})
+ const dest=path.join(dir,entry.id+'.json')
+ if(fs.existsSync(dest))return
+ fs.writeFileSync(dest+'.tmp',JSON.stringify(entry),{mode:0o600})
+ fs.renameSync(dest+'.tmp',dest)
+}
+export function branches(reel){
+ const dir=shelf(reel)
+ if(!fs.existsSync(dir))return []
+ return fs.readdirSync(dir).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>{
+  const entry=JSON.parse(fs.readFileSync(path.join(dir,n),'utf8'))
+  const job=readJob(entry.id)
+  return job?{...entry,...visible(job)}:entry
+ }).sort((a,b)=>b.at-a.at)
 }

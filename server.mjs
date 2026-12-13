@@ -3,9 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash,timingSafeEqual} from 'node:crypto'
-import {director,models} from './engine.mjs'
+import {cueAt,holdAt,titleFor} from './dist/cloud-story.mjs'
+import {routeFor} from './dist/threads.mjs'
+import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
-import {begin,data,initJobs,readJob,visible} from './jobs.mjs'
+import {begin,data,initJobs,readJob,visible,archive,branches} from './jobs.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
@@ -22,10 +24,11 @@ function sendFile(req,res,f){
  fs.createReadStream(f,{start,end}).on('error',()=>res.destroy()).pipe(res)
 }
 function stateOf(s){
+ if(s?.film==='sanctuary')return {film:s.film,target:clean(s.target,32)}
  if(!s||!Object.hasOwn(places,s.place)||!Array.isArray(s.history)||!Array.isArray(s.memories))return
  const out=start()
  for(const k of ['items','props','memories','seen'])out[k]=Array.isArray(s[k])?s[k].slice(-10).map(x=>clean(x,48)):[]
- if(clean(s.realm?.label,120))out.realm={label:clean(s.realm.label,120)}
+ if(clean(s.realm?.label,120))out.realm={label:clean(s.realm.label,120),from:Object.hasOwn(places,s.realm.from)?s.realm.from:s.place}
  out.flow=clean(s.flow,12);out.motion=clean(s.motion,44)
  out.place=s.place;out.line=clean(s.line,115);out.weather=clean(s.weather,12);out.turn=Number(s.turn)||0;out.bond=Number(s.bond)||0
  out.history=s.history.slice(-5).map(x=>({action:clean(x?.action,240),line:clean(x?.line,115)}))
@@ -63,6 +66,8 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
      return json(200,{ok:true})
     }
     if(!ok)return json(401,{})
+    const reel=typeof body.reel==='string'&&/^[a-f0-9]{32}$/.test(body.reel)?body.reel:null
+    if(p==='api/branches')return reel?json(200,{branches:branches(reel)}):json(400,{})
     let s=stateOf(body.state)
     if(!s)return json(400,{})
     if(p==='api/story'){
@@ -71,14 +76,24 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
      if(!process.env.STORY_KEY)return json(503,{error:'offline'})
      if(inFlight>2||!allow('chat',15,60000)||!allow('day',250,86400000))return json(429,{})
      inFlight++
-     try{return json(200,await director(s,text))}finally{inFlight--}
+     try{return json(200,await (s.film?cloudDirector:director)(s,text))}finally{inFlight--}
     }
     if(p==='api/render'){
      const {kind}=body
      if(!['image','video'].includes(kind)||body.confirm!==true||!clean(body.prompt,500))return json(400,{})
      if(!process.env[kind==='image'?'STORY_KEY':'VIDEO_KEY'])return json(503,{})
+     if(kind==='video'){
+      if(body.reel!==undefined&&!reel)return json(400,{})
+      if(s.film&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
+      const route=s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
+      const job=begin(kind,(s.film?cloudPrompt:videoDirection)(label,route),body.frame)
+      const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
+      if(s.film)entry.title=titleFor(route.from,label)
+      if(reel)archive(reel,entry)
+      return json(202,entry)
+     }
      const prompt='Widescreen live-action magical realism, cinematic lighting, no UI, lettering or watermark. '+clean(body.prompt,500)
-     return json(202,begin(kind,prompt,kind==='video'?body.frame:null))
+     return json(202,begin(kind,prompt,null))
     }
     return json(404,{})
    }
@@ -87,7 +102,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     if(p===''||p==='login.js'||p==='login.css')return sendFile(req,res,'dist/'+(p||'gate.html'))
     return json(401,{})
    }
-   if(p==='api/info')return json(200,{models,story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
+   if(p==='api/info')return json(200,{story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
    if(p.startsWith('api/job/')){const j=readJob(p.slice(8));return j?json(200,visible(j)):json(404,{})}
    if(/^art\/(sample|[0-9a-f]{32})\.(mp4|jpg|png|webp)$/.test(p))return sendFile(req,res,path.join(data,p.slice(4)))
    if(p===''||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))

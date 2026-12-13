@@ -1,0 +1,414 @@
+import {artifact} from './artifact.mjs'
+import {freeze,release,canPose,focusUV,project} from './depth.mjs'
+import {toggle} from './fx.mjs'
+import {viewfinder} from './viewfinder.mjs'
+import {chapters,chapter,holdAt,cueAt,trial,stamps,titleFor} from './cloud-story.mjs'
+import {timeline,mergeJobs,playerKey} from './rail.mjs'
+
+const $=id=>document.getElementById(id),game=$('game'),film=$('movie')
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('cloud.v1.'+k))??d}catch{return d}}
+const save=(k,v)=>{try{localStorage.setItem('cloud.v1.'+k,JSON.stringify(v))}catch{notice('本机空间不足，记录可能无法保存。')}}
+let timer,mode='film',finale=false,held=false,info={},preview,epoch=0,recording
+let jobs=read('jobs',[]),history=read('history',[]),more=read('more',false),target='青年'
+const reel=playerKey(read,save)
+
+const finder=viewfinder({read,save,notice,back:()=>ui('actions'),proceed,captured:photo})
+const sets={
+ theft:[['lamp','莲花灯',.25,.43],['hero','青年',.57,.36],['gate','神殿',.79,.45]],
+ chase:[['wing','飞象',.28,.32],['hero','青年',.54,.42],['stone','石桥',.8,.62]],
+ storm:[['bull','南迪',.73,.35],['stone','断桥',.77,.64],['hero','青年',.42,.39]],
+ bridge:[['hero','青年',.55,.44],['lamp','莲花灯',.85,.31],['stone','断桥',.12,.44],['wing','飞象',.72,.16]],
+ fall:[['mist','云海',.29,.41],['hero','青年',.5,.52]],
+ rescue:[['bird','迦楼罗',.55,.52],['lamp','莲花灯',.43,.31]]
+}
+const kinds={lamp:'item',hero:'role',wing:'role',bull:'role',bird:'role'}
+let marks=[],showArtifact,seen=read('seen',0)
+const unlocked=k=>!finale&&stamps[k]<=Math.max(film.currentTime,seen)+.02&&stamps[k]<=holdAt
+function collect(){
+ const newItem=!read('lamp',false)
+ save('lamp',true)
+ $('itemTitle').textContent=(newItem?'获得 · ':'随身 · ')+'金色莲花灯'
+ $('relic').showModal()
+ $('keep').textContent=finale||mode==='ending'?'收好莲花灯':'借灯火预演'
+ try{showArtifact??=artifact($('artifact'));showArtifact()}catch{$('artifact').hidden=true}
+ $('keep').onclick=()=>{$('relic').close();if(!finale&&mode!=='ending')touch('莲花灯')}
+}
+$('bag').onclick=()=>{$('log').close();collect()}
+function targets(){
+ marks=sets[current()]
+ $('points').replaceChildren()
+ for(const [key,name,u,v] of marks){
+  const b=button('',()=>{
+   if(key==='lamp')return collect()
+   if(finale){notice(key==='bird'?'迦楼罗 · 传说中冲破云海的金翼神鸟。':'下方没有地面，只有云海。');return}
+   touch(name)
+  })
+  b.className='point '+(kinds[key]||'place');b.dataset.key=key
+  b.style.left=u*100+'%';b.style.top=v*100+'%'
+  b.append(document.createElement('em'),document.createElement('span'));b.lastChild.textContent=name
+  $('points').append(b)
+ }
+}
+function caption(text){
+ const line=$('line')
+ line.replaceChildren()
+ for(const term of text.split(/(迦楼罗|飞象|湿婆|南迪|青年|神殿|圣城|石桥|云海|断桥|莲花灯|灯芯|灯火|红巾)/)){
+  if(!term)continue
+  const span=document.createElement('span')
+  if(/^(迦楼罗|飞象|湿婆|南迪|青年)$/.test(term))span.className='role'
+  if(/^(神殿|圣城|石桥|云海|断桥)$/.test(term))span.className='place'
+  if(/^(莲花灯|灯芯|灯火|红巾)$/.test(term))span.className='item'
+  span.textContent=term;line.append(span)
+ }
+}
+const rail=timeline({read,save,steps:chapters,choose:review,create:studio,seek:jump,unlocked})
+const current=()=>chapter(film.currentTime)
+const payload=()=>({film:'sanctuary',target})
+function notice(s){
+ $('toast').textContent=s;$('toast').hidden=false
+ clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3300)
+}
+function button(label,fn){
+ const b=document.createElement('button')
+ b.textContent=label;b.onclick=fn;return b
+}
+async function api(path,body){
+ const r=await fetch('api/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})
+ if(r.status===401)location.reload()
+ if(!r.ok)throw Error(r.status===429?'额度或并发已达上限':'服务暂不可用')
+ return r.json()
+}
+const whiteWing={id:'demo',kind:'video',from:'bridge',frame:{time:holdAt},title:'白翼回旋',label:'让飞象从断桥下方托住青年。',cue:'预演不会改写结局。',status:'ready',asset:'media/whitewing.mp4'}
+function updateRail(){
+ const demo=seen>=holdAt&&!finale?[whiteWing]:[]
+ if(mode==='actions')rail(current(),[...demo,...jobs],!finale)
+}
+function ui(next){
+ mode=game.dataset.mode=next
+ if(next!=='trial')$('change').textContent=''
+ const active=next==='actions'
+ $('actions').hidden=!active&&next!=='ending'
+ $('rail').hidden=!active
+ $('points').hidden=!active
+ if(active){seen=Math.max(seen,film.currentTime);save('seen',seen);targets()}
+ $('pose').hidden=!canPose()||next==='ending'
+ $('continue').hidden=!active
+ $('again').hidden=next!=='ending'
+ $('compose').hidden=$('studio').hidden=!active||finale
+ $('more').hidden=next==='ending'
+ $('extras').hidden=!active||!more
+ $('more').setAttribute('aria-expanded',String(more))
+ $('prompt').hidden=next!=='write'
+ $('returnTrial').hidden=!['trial','waiting'].includes(next)
+ $('transcript').hidden=next==='photo'
+ $('hint').hidden=!active
+ $('hint').textContent=held?'拖动查看 · 点选目标预演':'拖动画面调整视角'
+ $('continue').querySelector('span').textContent=held?'继续主线':'继续'
+ $('continue').title=held?'结束预演，继续主线':'继续'
+ finder(next==='photo',held?'继续主线':'继续')
+ updateRail()
+ if(next==='write')$('act').focus()
+ if(next!=='write')recording?.abort()
+}
+function line(){
+ caption(held?'莲花灯还亮着。趁这一刻，试着接住青年。':({
+  theft:'他从神殿中，偷走了一盏不会熄灭的灯。',
+  chase:'号角响了。飞象掠过朝圣者头顶，封住了去路。',
+  storm:'湿婆乘南迪降临。石桥在他脚下碎裂。',bridge:'青年抓住了莲花灯。可谁能抓住他？',fall:'',rescue:'云海深处，一双金色的羽翼托住了他。'
+ })[current()])
+}
+function pause(){
+ if(mode!=='film')return
+ film.pause();freeze(film);ui('actions');line()
+}
+function proceed(){
+ if(!['actions','photo','write'].includes(mode))return
+ if(held){held=false;finale=true}
+ ui('film');release();line()
+ film.play().catch(()=>{notice('请点画面继续播放。');pause()})
+}
+function clock(){
+ if(mode!=='film')return
+ if(!finale&&film.currentTime>=holdAt){
+  held=true;film.pause()
+  film.currentTime=holdAt
+  ui('seeking')
+  film.addEventListener('seeked',()=>{
+   freeze(film);ui('actions');line()
+  },{once:true})
+  return
+ }
+ if(game.dataset.shot!==current()){game.dataset.shot=current();line()}
+}
+function track(){
+ clock()
+ if(mode==='actions'&&canPose()){
+  for(const [i,[,,u,v]] of marks.entries()){
+   let [x,y]=project(u,1-v)
+   const el=$('points').children[i],edge=$('rail').getBoundingClientRect()
+   if(x<edge.right+52&&y<edge.bottom+18)y=edge.bottom+24
+   el.style.left=Math.min(innerWidth-43,Math.max(43,x))+'px'
+   el.style.top=Math.min(innerHeight*.72,Math.max(58,y))+'px'
+  }
+ }
+ requestAnimationFrame(track)
+}
+function restart(){
+ held=finale=false;target='青年'
+ ui('film');release();film.currentTime=0;line()
+ film.play().catch(()=>pause())
+}
+film.onended=()=>{ui('ending');caption('迦楼罗驮着青年飞离圣城。莲花灯的火，仍在他手心。')}
+film.onerror=()=>notice('影片加载失败，请刷新页面。')
+film.ontimeupdate=clock
+function dissolve(source){
+ if(!source?.videoWidth)return
+ const still=document.createElement('canvas')
+ still.width=source.videoWidth;still.height=source.videoHeight
+ still.getContext('2d').drawImage(source,0,0)
+ still.className='veil';$('stage').append(still)
+ return ()=>{
+  const duration=matchMedia('(prefers-reduced-motion:reduce)').matches?1:520
+  still.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-out'}).finished.then(()=>still.remove())
+ }
+}
+function jump(key){
+ if(!unlocked(key)||mode!=='actions')return
+ const done=dissolve(film)
+ ui('seeking');release()
+ held=key==='bridge'
+ film.addEventListener('seeked',()=>{
+  game.dataset.shot=current()
+  freeze(film);ui('actions');line();done?.()
+ },{once:true})
+ film.currentTime=stamps[key]
+}
+function playTrial(src){
+ const v=preview=document.createElement('video')
+ v.playsInline=true;v.muted=true;v.id='trialFilm'
+ v.src=src
+ v.onended=restore
+ v.onplaying=()=>{v.classList.add('playing');$('line').textContent=''}
+ $('stage').append(v)
+ v.play().catch(()=>{if(preview===v){restore();notice('这条支线暂时无法播放。')}})
+}
+function restore(){
+ const done=dissolve(preview)
+ epoch++
+ preview?.pause();preview?.remove();preview=null
+ $('stage').getAnimations().forEach(a=>a.cancel())
+ target='青年';game.dataset.weather='clear';game.dataset.flow='normal'
+ release();freeze(film);ui('actions');line();done?.()
+}
+function remember(entry){
+ history.unshift({...entry,at:Date.now(),from:current(),time:film.currentTime})
+ save('history',history)
+}
+function simulate(entry,replay=false){
+ const token=++epoch
+ if(!replay)remember(entry)
+ ui('trial')
+ caption(entry.line)
+ $('change').textContent=entry.source
+ game.dataset.weather=entry.effect==='light'?'dawn':entry.effect==='wing'?'snow':'clear'
+ if(entry.effect==='wing'&&held){playTrial('media/whitewing.mp4');return}
+ game.dataset.flow=entry.effect==='stone'?'reverse':'storm'
+ const drift={wing:'scale(1.17) translateY(5%)',light:'scale(1.21) translate(-7%,4%)',stone:'scale(1.24) translate(8%,-4%)',wind:'scale(1.14) rotate(-3deg)'}[entry.effect]
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches
+ $('stage').animate([{transform:'none'},{transform:still?'none':drift},{transform:'none'}],{duration:4200,easing:'ease-in-out'})
+ setTimeout(()=>{if(token===epoch)restore()},4200)
+}
+function touch(name,photo=false){
+ target=name
+ const text={青年:'让青年借红巾乘风',断桥:'让断桥碎石托起他',莲花灯:'让莲花灯绽放护住他',飞象:'让飞象接住他',南迪:'南迪踏碎石桥',神殿:'扑灭神殿的火光',石桥:'用桥石托举青年'}[name]
+ simulate({label:(photo?'取景 · ':'触碰 · ')+name,source:'本地预演',...trial(text)})
+}
+function photo(){
+ if(mode!=='photo'||finale)return
+ const [x,y]=focusUV()
+ const nearest=[...marks].sort((a,b)=>Math.hypot(x-a[2],y-a[3])-Math.hypot(x-b[2],y-b[3]))[0]
+ touch(nearest[1],true)
+}
+$('returnTrial').onclick=restore
+$('act').placeholder='你想怎样接住他？'
+$('act').value=read('text','')
+function draft(){
+ save('text',$('act').value)
+ $('send').disabled=!$('act').value.trim()
+}
+$('act').oninput=draft;draft()
+$('prompt').onsubmit=async e=>{
+ e.preventDefault()
+ const label=$('act').value.trim()
+ if(!label||mode!=='write')return
+ const token=++epoch
+ ui('waiting');$('line').textContent='灯火正在回应…'
+ let data,source
+ try{
+  data=await api('story',{state:payload(),text:label})
+  source='AI 预演'
+ }catch{data=trial(label);source='本地预演'}
+ if(token!==epoch)return
+ $('act').value='';draft()
+ if(data.visual){save('idea.'+current(),data.visual)}
+ simulate({label,source,...data})
+}
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+if(Speech){
+ $('voice').hidden=false
+ $('voice').onclick=()=>{
+  if(recording){recording.stop();return}
+  const mic=recording=new Speech()
+  mic.lang='zh-CN'
+  mic.onresult=e=>{if(mode==='write'){$('act').value=($('act').value+e.results[0][0].transcript).slice(0,260);draft()}}
+  mic.onerror=e=>{if(e.error!=='aborted')notice('未能听清，请键入行动。')}
+  mic.onend=()=>{recording=null;$('voice').setAttribute('aria-pressed','false')}
+  try{mic.start();$('voice').setAttribute('aria-pressed','true')}catch{mic.onend()}
+ }
+}
+function log(){
+ $('bag').hidden=!read('lamp',false)
+ $('events').replaceChildren()
+ $('goal').textContent='每次预演都回到起点，只有继续主线才会让时间流逝。'
+ $('source').textContent=history.length+' 次预演 · '+jobs.length+' 条视频支线'
+ for(const h of history){
+  const b=button(h.label,()=>{$('log').close();simulate(h,true)})
+  b.disabled=finale||mode!=='actions'||current()!==h.from
+  const note=document.createElement('small');note.textContent=h.line;b.append(note);$('events').append(b)
+ }
+ $('log').showModal()
+}
+$('clearDrafts').onclick=()=>{
+ $('act').value='';draft()
+ for(const [id] of chapters){save('draft.'+id,null);save('idea.'+id,null)}
+ $('log').close();notice('已清空草稿，试演记录保留。')
+}
+$('reset').onclick=()=>{$('log').close();restart()}
+$('log').querySelector('h2').textContent='预演记录'
+$('log').querySelector('h3').textContent='尝试过的救援'
+$('journal').onclick=log
+function review(job){
+ $('make').close()
+ const ready=job.status==='ready'
+ $('follow').hidden=finale
+ $('thread').querySelector('h2').textContent=job.title||titleFor(job.from,job.label)
+ $('branchAt').textContent=(chapters.find(x=>x[0]===job.from)?.[1]||'支线')+' · '+Number(job.frame?.time||0).toFixed(2)+' 秒'
+ $('branchLabel').textContent=job.label
+ $('branchCue').textContent=ready?'播完回到当前暂停点。'+job.cue:'尚未取得成片，请查看任务状态，勿重复提交。'
+ $('watch').textContent='回看预演';$('watch').disabled=!ready
+ $('follow').textContent='带回分镜'
+ $('follow').onclick=()=>{
+  $('thread').close();studio();$('scene').value=job.label;$('scene').oninput()
+ }
+ $('watch').onclick=()=>{
+  $('thread').close();ui('trial')
+  $('line').textContent=''
+  playTrial(job.asset)
+ }
+ $('thread').showModal()
+}
+let submitting=false,original
+function sync(){
+ const value=$('scene').value
+ $('count').textContent=value.length+' / 500'
+ $('restoreScene').disabled=value===original
+ $('createVid').disabled=submitting||!info.video||!value.trim()
+}
+function studio(){
+ original=read('idea.'+current(),held?'让白羽飞象翻身接住青年，灯芯迎风摇晃。':$('line').textContent)
+ $('scene').value=read('draft.'+current(),original)
+ $('guide').textContent='支线收尾 · '+cueAt(film.currentTime).cue
+ $('cost').textContent=info.video?'视频按使用额度计费，确认后提交。':'当前未连接视频生成服务。'
+ sync();$('make').showModal()
+}
+$('scene').oninput=()=>{save('draft.'+current(),$('scene').value);sync()}
+$('restoreScene').onclick=()=>{$('scene').value=original;$('scene').oninput()}
+$('make').querySelector('h2').textContent='拍摄支线'
+$('createImg').hidden=$('library').hidden=true
+$('createVid').onclick=()=>{
+ $('question').textContent='生成 4 秒 1080P 支线？'
+ $('detail').textContent='以当前影片帧为起点，提交分镜并计费。分镜和镜头会留在本浏览器对应的支线档案中。'
+ $('confirm').showModal()
+}
+$('cancel').onclick=()=>$('confirm').close()
+$('yes').onclick=async()=>{
+ if(submitting)return
+ $('confirm').close();submitting=true;sync()
+ try{
+  const frame={src:'media/sanctuary.mp4',time:+film.currentTime.toFixed(3)}
+  const job=await api('render',{kind:'video',confirm:true,state:payload(),frame,prompt:$('scene').value.trim(),reel})
+  merge([job]);$('make').close();notice('支线已记录，点左侧箭头查看。')
+ }catch(e){$('cost').textContent=e.message+'，请核实状态，勿重复提交。'}
+ finally{submitting=false;sync()}
+}
+function merge(rows){
+ jobs=mergeJobs(jobs,rows);for(const j of jobs)j.title??=titleFor(j.from,j.label);save('jobs',jobs);updateRail()
+ $('jobs').replaceChildren()
+ for(const j of jobs){
+  const label={ready:'回看',failed:'失败',pending:'制作中',uncertain:'结果待核实'}[j.status]
+  $('jobs').append(button(label+' · '+(j.title||titleFor(j.from,j.label)),()=>review(j)))
+ }
+ $('studio').querySelector('b').hidden=!jobs.some(j=>j.status==='pending')
+}
+async function refresh(){
+ try{
+  const {branches}=await api('branches',{reel})
+  merge(branches.filter(j=>j.film==='sanctuary'))
+ }catch{notice('支线暂时未同步，已保留本机记录。')}
+}
+merge([])
+refresh();setInterval(()=>{if(jobs.some(j=>j.status==='pending'))refresh()},6500)
+api('info').then(x=>{info=x;sync()}).catch(()=>notice('模型暂不可用，可先体验本地预演。'))
+for(const dialog of document.querySelectorAll('dialog')){
+ const b=button('',()=>dialog.close())
+ b.innerHTML='<i data-lucide="x"></i>';b.className='close';b.setAttribute('aria-label','关闭');dialog.append(b)
+}
+$('map').hidden=$('back').hidden=true
+$('again').textContent='重新放映'
+$('again').onclick=$('replay').onclick=restart
+$('compose').onclick=()=>ui('write')
+$('foldPrompt').onclick=()=>ui('actions')
+$('studio').onclick=studio
+$('pose').onclick=()=>ui('photo')
+$('continue').onclick=proceed
+$('more').onclick=()=>{more=!more;save('more',more);ui('actions')}
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>notice('此浏览器不支持全屏。'))
+$('sound').onclick=()=>{
+ const enabled=toggle('city')
+ $('sound').innerHTML='<i data-lucide="'+(enabled?'volume-2':'volume-x')+'"></i>'
+ $('sound').title=enabled?'关闭音效':'开启音效';$('sound').setAttribute('aria-label',$('sound').title)
+ window.lucide?.createIcons()
+}
+let down
+game.onpointerdown=e=>{down=[e.clientX,e.clientY]}
+game.onclick=e=>{
+ if(e.target.closest('button,form,#bottom,#rail,a')||down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>=6)return
+ if(mode==='film')pause()
+ else if(mode==='actions'&&!held)proceed()
+ else if(mode==='write')ui('actions')
+}
+addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
+ if(e.key==='Escape'){
+  if(['trial','waiting'].includes(mode))restore()
+  else if(mode==='write'||mode==='photo')ui('actions')
+  else if(mode==='actions'&&!held)proceed()
+  return
+ }
+ if(e.target.closest('button,input,textarea,a'))return
+ if(e.key==='Enter'&&mode==='actions'&&!finale)ui('write')
+ if(e.code==='Space'){
+  e.preventDefault()
+  if(mode==='film')pause()
+  else if(mode==='actions')proceed()
+ }
+})
+game.dataset.film='cloud'
+$('line').setAttribute('aria-live','polite')
+$('compose').querySelector('span').textContent='干预'
+$('studio').title='拍摄支线'
+$('studio').setAttribute('aria-label','拍摄支线')
+window.lucide?.createIcons()
+film.src='media/sanctuary.mp4'
+ui('film');line();track()
+film.play().catch(()=>{if(mode==='film')notice('点画面开始放映。')})

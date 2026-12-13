@@ -11,3 +11,7 @@ test('extend exactly the held movie frame, not a supplied external URL',async()=
  assert.equal(renderID('video','a',ref),renderID('video','a',{...ref}))
  assert.notEqual(renderID('video','a',ref),renderID('video','a',{...ref,time:2}))
 })
+test('the cloud-city checkpoint is a usable frame for a branch',async()=>{
+ const frame=await sourceFrame({src:'media/sanctuary.mp4',time:11.25})
+ assert.ok(frame.startsWith('data:image/jpeg;base64,/9j/')&&frame.length>10000)
+})

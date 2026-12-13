@@ -1,0 +1,63 @@
+import {places} from './world.mjs'
+
+const $=id=>document.getElementById(id)
+export function timeline({read,save,steps,choose,create,seek,unlocked}){
+ let open=read('rail',innerWidth>=900&&innerHeight>=600)
+ function fold(){
+  $('nodes').hidden=!open
+  $('railToggle').setAttribute('aria-expanded',String(open))
+ }
+ $('railToggle').onclick=()=>{open=!open;save('rail',open);fold()}
+ fold()
+ return (id,jobs,allow=true)=>{
+  const nodes=$('nodes')
+  const index=steps.findIndex(([key])=>id===key)
+  $('progress').textContent=(index+1)+' / '+steps.length
+  nodes.replaceChildren()
+  for(const [i,[key,name]] of steps.entries()){
+   const row=document.createElement('div'),title=document.createElement(seek?'button':'span')
+   row.className='stop'
+   if(i===index)row.setAttribute('aria-current','step')
+   if(i<index)row.classList.add('passed')
+   if(seek){
+    title.dataset.step=key;title.disabled=!unlocked(key)
+    title.onclick=()=>seek(key)
+   }
+   title.textContent=name;row.append(title)
+   const paths=document.createElement('div')
+   for(const job of jobs.filter(j=>j.kind==='video'&&j.from===key)){
+    const b=document.createElement('button')
+    b.className='branch';b.title=job.label
+    b.innerHTML='<i data-lucide="move-right"></i><span></span>'
+    b.lastChild.textContent=({pending:'制作中 · ',failed:'失败 · ',uncertain:'待核实 · '}[job.status]||'')+(job.title||job.label)
+    b.onclick=()=>choose(job)
+    paths.append(b)
+   }
+   if(i===index&&allow){
+    const b=document.createElement('button')
+    b.id='fork';b.innerHTML='<i data-lucide="plus"></i>拍支线';b.onclick=create
+    paths.append(b)
+   }
+   row.append(paths);nodes.append(row)
+  }
+  window.lucide?.createIcons({root:nodes})
+ }
+}
+export const oldSteps=Object.entries(places).map(([k,v])=>[k,v.name])
+export function playerKey(read,save){
+ let id=read('reel',null)
+ if(!/^[a-f0-9]{32}$/.test(id)){
+  id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')
+  save('reel',id)
+ }
+ return id
+}
+export function mergeJobs(current,incoming){
+ const all=new Map(current.map(j=>[j.id,j]))
+ for(const j of incoming){
+  const prev=all.get(j.id)
+  if(prev&&prev.status!=='pending'&&j.status==='pending')continue
+  all.set(j.id,{...prev,...j})
+ }
+ return [...all.values()].sort((a,b)=>(b.at||0)-(a.at||0))
+}

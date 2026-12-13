@@ -64,5 +64,6 @@ export function resume(){
  if(game.dataset.transition==='held'){release();roll()}
  else if(again&&!movie.ended){release();movie.play().catch(()=>{})}
 }
+export const resumable=()=>again&&!movie.ended||crossing()
 export const here=()=>movie.getAttribute('src')
 export const crossing=()=>!!queue.length||!!game.dataset.transition

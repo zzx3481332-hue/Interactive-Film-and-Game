@@ -1,10 +1,14 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>越界 · 时间裂隙</title><link rel="stylesheet" href="style.css"><link rel="icon" href="media/reel.svg">
-<script defer src="lucide.min.js"></script><script type="module" src="game.mjs"></script></head>
+<title>云海圣城</title><link rel="stylesheet" href="style.css"><link rel="icon" href="media/reel.svg">
+<script defer src="lucide.min.js"></script><script type="module" src="app.mjs"></script></head>
 <body>
 <main id="game">
 <div id="stage"><video id="movie" playsinline muted preload="auto"></video><img id="photo" alt="本次行动生成的新场景" hidden><canvas id="depth" aria-hidden="true"></canvas><div id="light"></div><canvas id="air" aria-hidden="true"></canvas></div>
+<aside id="rail" aria-label="时间线" hidden>
+ <button id="railToggle" aria-expanded="true" aria-controls="nodes"><i data-lucide="git-branch"></i>主线 <span id="progress"></span><i data-lucide="chevron-down"></i></button>
+ <div id="nodes"></div>
+</aside>
 <section id="points" aria-label="场景线索" hidden></section>
 <section id="bottom">
  <div id="transcript" aria-live="polite"><div id="ending"></div><div id="line"></div><div id="change"></div></div>
@@ -13,25 +17,57 @@
   <button id="continue" hidden title="继续飞行"><i data-lucide="play"></i><span>继续飞行</span></button>
   <button id="map" data-dialog="worlds" aria-label="切换世界" title="切换世界"><i data-lucide="map-pin"></i><span id="place">悬空钢厂</span></button>
   <button id="compose" title="自由对话 · Enter" aria-label="自由对话"><i data-lucide="message-circle"></i><span>说话</span></button>
+  <button id="pose" title="悬停取景" aria-label="悬停取景"><i data-lucide="camera"></i><span>取景</span></button>
   <button id="again" hidden>重来</button>
   <button id="back" aria-label="回到上一步" title="回到上一步"><i data-lucide="undo-2"></i></button>
   <button id="journal" data-dialog="log" title="旅程记录" aria-label="旅程记录"><i data-lucide="book-open"></i></button>
   <button id="studio" data-dialog="make" title="生成镜头" aria-label="生成镜头"><i data-lucide="film"></i><b hidden></b></button>
+  <button id="more" aria-expanded="false" aria-controls="extras" aria-label="更多操作" title="更多操作"><i data-lucide="ellipsis"></i></button>
+ </nav>
+ <div id="extras" hidden>
+  <a id="switchFilm" href="?film=boundary">越界</a>
   <button id="replay" aria-label="重播镜头" title="重播镜头"><i data-lucide="rotate-ccw"></i></button>
   <button id="sound" aria-label="开启声音" title="开启声音"><i data-lucide="volume-x"></i></button>
   <button id="full" aria-label="全屏" title="全屏"><i data-lucide="maximize"></i></button>
- </nav>
- <form id="prompt" hidden><input id="act" aria-label="行动或对话" placeholder="说一句话，或做任何事…" maxlength="260" autocomplete="off"><button type="submit" id="send" aria-label="发送行动"><i data-lucide="send"></i></button></form>
+ </div>
+ <section id="viewfinder" aria-label="悬停取景" hidden>
+  <div id="hatTools" hidden>
+   <label for="hatSize">帽檐</label><input id="hatSize" type="range" min="2" max="44" step=".5" value="12" aria-label="帽子大小">
+   <span>点头顶 · 拖帽檐</span>
+  </div>
+  <span id="dragHint">拖动画面调整视角</span>
+  <div class="strip">
+   <button id="poseBack" title="返回互动 · Esc" aria-label="返回互动"><i data-lucide="chevron-left"></i></button>
+   <div id="lenses" role="group" aria-label="切换视角">
+    <button data-lens="wide" aria-pressed="true">全景</button>
+    <button data-lens="pov" aria-pressed="false" title="鼠标或手指移动视野">主观</button>
+    <button data-lens="close" aria-pressed="false">特写</button>
+   </div>
+   <button id="hat" title="戴帽子" aria-pressed="false" aria-label="戴帽子"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M6 14 7.8 6q.3-1.8 4.2-.4 3.9-1.4 4.2.4L18 14M6.5 11q5.5 2 11 0"/><path d="M6 14c-7 1-6 5 6 5s13-4 6-5q-6 2-12 0Z"/></svg></button>
+   <button id="shutter" aria-label="保存照片" title="保存照片 · PNG"><i data-lucide="camera"></i></button>
+   <button id="poseResume"><i data-lucide="play"></i><span>继续</span></button>
+  </div>
+ </section>
+ <form id="prompt" hidden><button type="button" id="foldPrompt" aria-label="收起对话" title="收起对话"><i data-lucide="chevron-down"></i></button><button type="button" id="voice" title="说出行动" aria-label="说出行动" hidden><i data-lucide="mic"></i></button><input id="act" aria-label="行动或对话" placeholder="说一句话，或做任何事…" maxlength="260" autocomplete="off"><button type="submit" disabled id="send" aria-label="发送行动"><i data-lucide="send"></i></button></form>
 </section>
+<button id="returnTrial" hidden>返回凝时</button>
 <div id="toast" role="status" hidden></div>
 </main>
 <dialog id="worlds"><h2>穿过时间裂隙</h2><p>三个世界，同一秒钟。随身物品会跟着你一起抵达。</p><div id="routes"></div></dialog>
-<dialog id="log"><h2>旅程记录</h2><p id="goal"></p><p id="source"></p><div id="memory"></div><h3>行动轨迹</h3><div id="events"></div><button id="reset" class="plain">从头开始</button></dialog>
-<dialog id="make"><h2>生成镜头</h2><p>把刚才发生的事拍出来。可以改写下面的分镜，再选择画面类型。</p>
-<label for="scene">分镜描述</label><textarea id="scene" rows="4" maxlength="500"></textarea>
+<dialog id="log"><h2>旅程记录</h2><p id="goal"></p><p id="source"></p><div id="memory"></div><button id="bag" hidden>查看莲花灯</button><h3>行动轨迹</h3><div id="events"></div><button id="clearDrafts" class="plain">清空输入草稿</button><button id="reset" class="plain">从头开始</button></dialog>
+<dialog id="make"><h2>生成镜头</h2>
+<div id="draft"><label for="scene">分镜描述</label><output id="count" for="scene"></output><button id="restoreScene" title="还原本步分镜">还原分镜</button></div><textarea id="scene" rows="4" maxlength="500"></textarea>
 <div class="makeBtns"><button id="createImg"><i data-lucide="image"></i>生成 4K 图片</button><button id="createVid"><i data-lucide="film"></i>1080P · 4 秒</button></div>
-<p id="cost">使用 AnyFast 额度，确认后才提交。图片通道尚未验证出图，结果不明请勿重复提交。</p>
-<div id="jobs"></div><h3>重看镜头</h3><p></p><div class="makeBtns"><button id="sampleImage" hidden>查看 AI 剧照</button><button id="sampleVideo" hidden><img width="22" height="22" src="media/reel.svg" alt="">纸鹤引路</button></div>
-<button id="portrait" class="plain">陆川 · 耳机那头</button><p id="modelTip"></p></dialog>
+<p id="guide"></p><p id="cost">消耗生成额度，确认后才提交。图片通道尚未验证出图，结果不明请勿重复提交。</p>
+<div id="jobs"></div><details open id="library"><summary><img width="20" height="20" src="media/reel.svg" alt="">重看镜头</summary><div class="makeBtns"><button id="sampleImage" hidden>查看剧照</button><button id="sampleVideo" hidden><img width="22" height="22" src="media/reel.svg" alt="">纸鹤引路</button></div>
+<button id="portrait" class="plain">陆川 · 耳机那头</button></details></dialog>
+<dialog id="relic" aria-labelledby="itemTitle">
+<h2 id="itemTitle">获得 · 金色莲花灯</h2>
+<canvas id="artifact" aria-label="拖动旋转莲花灯"></canvas>
+<p>拖动查看 · 赤金灯盏藏着两层莲瓣。风吹不灭灯芯，只有坠落时，火焰才会指向云下。</p>
+<div class="makeBtns"><button id="keep" class="gold">借灯火预演</button></div>
+</dialog>
+<dialog id="thread"><h2>时间支线</h2><p id="branchAt"></p><p id="branchLabel"></p><p id="branchCue"></p>
+<div class="makeBtns"><button id="watch">只回看</button><button id="follow" class="gold">接入主线</button></div></dialog>
 <dialog id="confirm"><h2 id="question"></h2><p id="detail"></p><div class="makeBtns"><button id="cancel">取消</button><button class="gold" id="yes">确认</button></div></dialog>
 </body></html>

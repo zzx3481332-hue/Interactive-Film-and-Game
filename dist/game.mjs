@@ -1,6 +1,10 @@
-import {playCuts,hold,resume,crossing,here} from './camera.mjs'
+import {timeline,playerKey,oldSteps,mergeJobs} from './rail.mjs'
+import {joinStory,routeFor} from './threads.mjs'
+import {playCuts,hold,resume,crossing,here,resumable} from './camera.mjs'
 import {start,places,play,sequence} from './world.mjs'
 import {toggle,chime} from './fx.mjs'
+import {viewfinder} from './viewfinder.mjs'
+import {canPose} from './depth.mjs'
 const $=s=>document.getElementById(s), read=(k,d)=>{try{return JSON.parse(localStorage.getItem('bound.v4.'+k))??d}catch{return d}}
 const save=(k,v)=>{try{localStorage.setItem('bound.v4.'+k,JSON.stringify(v))}catch{notice('当前浏览器无法保存进度。')}}
 let stack=read('story',[start()]),jobs=read('jobs',[]),state=stack.at(-1),busy=false,info={},toastTime,custom=null,confirmAction
@@ -21,17 +25,77 @@ function changeText(prev){
  return [add.length?'获得 · '+add.join('、'):'',state.bond>prev?.bond?'陆川更信任你了':'',state.bond<prev?.bond?'陆川有些迟疑':''].filter(Boolean).join('　')
 }
 let mode='film',hintTimer,fadeTimer
+let expanded=read('more',false)===true
+const finder=viewfinder({read,save,notice,back:()=>modeTo('actions'),proceed})
+document.title='越界 · 时间裂隙'
+$('switchFilm').href='./';$('switchFilm').textContent='云海圣城'
+const reel=playerKey(read,save)
+const rail=timeline({read,save,steps:oldSteps,choose:openBranch,create:()=>$('studio').click()})
+function showRail(){
+ $('rail').hidden=mode!=='actions'
+ if(!$('rail').hidden)rail(routeFor(state,here()).from,jobs,!custom&&!state.ending)
+}
+function openBranch(j){
+ $('make').close()
+ $('branchAt').textContent=places[j.from].name+' · '+(j.frame?.time??0).toFixed(2)+' 秒'
+ $('branchLabel').textContent=j.label
+ $('branchCue').textContent='播放后回到'+places[j.to].name+'。'+(j.cue||'')
+ $('watch').disabled=j.status!=='ready'
+ $('follow').disabled=!!state.ending||j.status!=='ready'
+ $('watch').onclick=()=>{$('thread').close();preview(j.asset,'video')}
+ $('follow').onclick=()=>{
+  $('thread').close()
+  const prev=state
+  state=play(state,{realm:j})
+  if(!state.realm)return
+  Object.assign(state.realm,{from:j.from,to:j.to})
+  state.line='时间在这里分岔。下一站，'+places[j.to].name+'。'
+  stack=[...stack,state].slice(-32);save('story',stack);display(prev)
+ }
+ $('thread').showModal()
+}
+api('branches',{reel}).then(({branches})=>{
+ jobs=mergeJobs(jobs,branches.filter(j=>j.film!=='sanctuary'))
+ save('jobs',jobs);listJobs()
+}).catch(()=>notice('支线暂时未同步，先显示本机记录。'))
+function tools(){
+ $('more').setAttribute('aria-expanded',String(expanded))
+ $('extras').hidden=mode!=='actions'||!expanded
+}
+$('more').onclick=()=>{expanded=!expanded;save('more',expanded);tools()}
+$('pose').onclick=()=>modeTo('photo')
+$('foldPrompt').onclick=()=>modeTo('actions')
+function nextStep(){
+ if(resumable())return crossing()&&!custom?'继续飞行':'继续'
+ if(custom)return '回到旅程'
+ if(state.place==='forge'&&!state.ending&&!state.realm&&$('movie').ended)return '飞越三界'
+ return '选择行动'
+}
+function proceed(){
+ if(busy)return
+ if(resumable()){modeTo('film');return}
+ if(custom){display();return}
+ if(nextStep()==='飞越三界'){move({key:'flight'});return}
+ modeTo('actions')
+}
 function modeTo(next,keep=false){
  if(busy)return
+ if(next!=='film')hold()
  mode=next
- const flying=crossing()&&!custom
- $('continue').hidden=!flying;$('map').hidden=flying
+ const flying=crossing()&&!custom,label=nextStep()
+ $('continue').hidden=!resumable()&&!custom
+ $('continue').querySelector('span').textContent=label
+ $('continue').title=label;$('continue').setAttribute('aria-label',label)
+ $('map').hidden=flying
+ $('pose').hidden=!canPose()
  $('actions').hidden=next!=='actions'
  $('prompt').hidden=next!=='write'
  $('points').hidden=next!=='actions'||!!state.realm||!!state.ending||!!custom||flying
  $('hint').hidden=true
+ tools();showRail();finder(next==='photo',label)
+ if(next==='photo'){$('transcript').hidden=true;return}
  if(next==='film'){if(!keep){resume();if(!custom)showLine()}}
- else{hold();showLine()}
+ else if(!custom||next==='write')showLine()
  if(next==='write')$('act').focus()
 }
 function showLine(){
@@ -49,22 +113,28 @@ $('photo').onerror=()=>notice('剧照加载失败，轻触画面后可以回溯�
 let down
 $('game').onpointerdown=e=>{down=[e.clientX,e.clientY]}
 $('game').onclick=e=>{
- if(e.target.closest('button,form')||busy)return
- if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>10)return
+ if(mode==='photo'||e.target.closest('button,form,#bottom,#rail,a')||busy)return
+ if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>=6)return
  modeTo(mode==='film'?'actions':'film')
 }
-$('continue').onclick=()=>modeTo('film')
+$('continue').onclick=proceed
 $('compose').onclick=()=>modeTo('write')
 function motionLine(){
  return {leap:'钢厂起跳，穿过林隙。',glide:'压低身子，我们要从水面掠过去。',soar:'抓紧，龙要带我们冲过钟楼了。',paper:'跟着纸鹤，别松开那根金线。'}[$('game').dataset.shot]||'准备穿过裂隙。'
 }
 $('game').addEventListener('cut',()=>{
+ if(!custom&&state.realm?.to&&here()==='media/'+state.realm.to+'.mp4'){
+  const prev=state
+  state=joinStory(prev,prev.realm)
+  stack=[...stack,state].slice(-32);save('story',stack);display(prev,true)
+  return
+ }
  if(!custom){
   $('line').textContent=crossing()?motionLine():state.line
   showLine()
  }
 })
-function display(prev){
+function display(prev,joined=false){
  const wasPreview=!!custom
  custom=null
  const room=places[state.place]
@@ -73,7 +143,7 @@ function display(prev){
  $('goal').textContent=state.ending?'这条时间线已经结束':state.items.includes('铜哨')?(state.items.includes('回声苔')?'去龙城，让两声哨音一起响起':'找到让哨音一分为二的办法'):'找出困住陆川的那一秒'
  $('ending').textContent=state.ending?'结局 · '+state.ending:''
  $('line').textContent=state.line
- $('source').textContent={ai:'GPT 续写',rules:'本地剧情',film:'预设剧情'}[state.source]+' · AI 生成画面'
+ $('source').textContent={ai:'自由续写',rules:'本地剧情',film:'预设剧情'}[state.source]+' · 互动影像'
  $('change').textContent=prev?changeText(prev):''
  $('compose').hidden=!!state.ending;$('again').hidden=!state.ending
  $('back').disabled=stack.length<2||busy
@@ -91,8 +161,8 @@ function display(prev){
  }
  const same=prev&&!wasPreview&&!state.ending&&!state.via&&prev.place===state.place&&prev.shot===state.shot&&prev.realm?.asset===state.realm?.asset
  modeTo('film',true);showLine()
- if(!same){
-  if(state.realm)playCuts([state.realm.asset],state.realm.kind==='image')
+ if(!same&&!joined){
+  if(state.realm)playCuts([state.realm.asset,state.realm.to].filter(Boolean),state.realm.kind==='image')
   else playCuts(sequence(state))
  }
  if(prev)chime(state.place)
@@ -125,7 +195,9 @@ async function move({key,text}){
   if(!state.props.some(x=>x.includes('纸鹤')))state.props.push('纸鹤')
   if(key==='paper'){state.line='纸鹤把钢梁和树根缝到了一起。沿着这缕金线走，我在林子另一边等你。';state.history.at(-1).action='跟着纸鹤穿过裂隙';state.history.at(-1).line=state.line}
  }
- stack=[...stack,state].slice(-32);save('story',stack);$('act').value='';display(prev)
+ stack=[...stack,state].slice(-32);save('story',stack)
+ if(text){$('act').value='';syncSend();storeDrafts()}
+ display(prev)
 }
 $('prompt').onsubmit=e=>{e.preventDefault();const text=$('act').value.trim();if(text)move({text});else $('act').focus()}
 $('act').onkeydown=e=>{if(e.key==='Enter'&&e.isComposing)e.preventDefault()}
@@ -174,24 +246,58 @@ function preview(asset,kind){
  $('transcript').hidden=true
 }
 function listJobs(){
+ showRail()
  $('jobs').replaceChildren()
  $('studio').querySelector('b').hidden=!jobs.some(j=>j.status==='pending'||j.unread)
  for(const j of jobs){
   const b=button((j.kind==='image'?'剧照':'视频')+' · '+({ready:state.ending?'查看镜头':'进入此镜头',failed:'生成失败',pending:'制作中',uncertain:'结果未确认，请勿重复提交'}[j.status]),()=>{
    j.unread=false;save('jobs',jobs);listJobs()
+   if(j.from&&j.to){openBranch(j);return}
    if(state.ending){preview(j.asset,j.kind);return}
    $('make').close()
    const prev=state
    state=play(prev,{realm:j});stack=[...stack,state].slice(-32);save('story',stack);display(prev)
   })
+  if(j.kind==='video'&&j.status==='ready')b.textContent=(places[j.from]?.name||'镜中世界')+' · '+(j.label||'旅途拾遗').slice(0,12)
   b.disabled=j.status!=='ready';b.className='job';$('jobs').append(b)
  }
 }
+const drafts=read('drafts',{})
+const scenes=Array.isArray(drafts?.scenes)?drafts.scenes.filter(x=>typeof x?.value==='string').slice(-32):[]
+$('act').value=typeof drafts?.text==='string'?drafts.text.slice(0,260):''
+const storeDrafts=()=>save('drafts',{text:$('act').value,scenes})
+const syncSend=()=>$('send').disabled=busy||!$('act').value.trim()
+syncSend()
+$('act').oninput=()=>{syncSend();storeDrafts()}
+let sceneKey,original=''
+function syncScene(){
+ const value=$('scene').value
+ $('count').textContent=value.length+' / 500'
+ $('restoreScene').disabled=value===original
+ $('createVid').disabled=submitting||!info.video||!value.trim()
+ $('createImg').disabled=submitting||!info.story||!value.trim()
+}
+$('scene').oninput=()=>{
+ const i=scenes.findIndex(s=>s.key===sceneKey)
+ if(i>=0)scenes.splice(i,1)
+ if($('scene').value!==original)scenes.push({key:sceneKey,value:$('scene').value})
+ if(scenes.length>32)scenes.shift()
+ syncScene();storeDrafts()
+}
+$('restoreScene').onclick=()=>{$('scene').value=original;$('scene').oninput();$('scene').focus()}
+$('clearDrafts').onclick=()=>ask('清空输入草稿？','仅清除本浏览器未发送的对话与保存的分镜。旅程和已生成的镜头不变。',()=>{
+ scenes.length=0;$('act').value='';syncSend();storeDrafts();$('log').close();notice('已清空输入草稿。')
+})
+$('library').open=read('library',true)!==false
+$('library').ontoggle=()=>save('library',$('library').open)
 function studio(){
- $('scene').value=state.echo||places[state.place].name+'，'+(state.history.at(-1)?.action||'钢厂天窗透下金色阳光，红围巾青年在熔炉上方腾跃，火星从脚下飞起').replace(/[。！？]+$/,'')+'。'+state.line
+ $('guide').textContent='支线收尾 · '+routeFor(state,here()).cue
+ original=state.echo||places[state.place].name+'，'+(state.history.at(-1)?.action||'钢厂天窗透下金色阳光，红围巾青年在熔炉上方腾跃，火星从脚下飞起').replace(/[。！？]+$/,'')+'。'+state.line
  $('sampleVideo').hidden=false;$('sampleImage').hidden=!info.sampleImage
- $('createVid').disabled=!info.video;$('createImg').disabled=!info.story
- $('modelTip').textContent=info.story?'对白 · '+info.models.story+'　图片 · '+info.models.image+'　视频 · '+info.models.video:'本机预览，当前未连接生成服务。'
+ sceneKey=JSON.stringify([state.place,state.turn,state.realm?.asset,original])
+ $('scene').value=scenes.find(s=>s.key===sceneKey)?.value??original
+ syncScene()
+
  listJobs()
 }
 $('sampleVideo').onclick=()=>preview('media/paper.mp4','video')
@@ -212,24 +318,25 @@ function create(kind){
  const prompt=$('scene').value.trim();if(!prompt||submitting)return
  const frame=kind==='video'&&here()&&!$('movie').hidden?{src:here(),time:Number($('movie').currentTime.toFixed(3))}:null
  const name=kind==='image'?'一张 4K 图片':'一段 1080P 视频（4 秒）'
- ask('确认生成'+name+'？',(frame?'从当前停住的画面接拍。':'')+'将把上方分镜发送至 AnyFast，按供应商实际用量计费。无需停在此处等待。',async()=>{
+ ask('确认生成'+name+'？',(frame?'从当前停住的画面接拍。':'')+'按实际用量计费。无需停在此处等待。',async()=>{
   if(submitting)return
   submitting=true;$('createVid').disabled=$('createImg').disabled=true
   try{
-   const job=await api('render',{state,kind,prompt,frame,confirm:true})
-   job.label=prompt.slice(0,120);jobs=[job,...jobs.filter(j=>j.id!==job.id)].slice(0,24);save('jobs',jobs);listJobs();$('make').close()
+   const job=await api('render',{state,kind,prompt,frame,reel,confirm:true})
+   job.label=prompt;jobs=mergeJobs(jobs,[job]);save('jobs',jobs);listJobs();$('make').close()
    notice(job.status==='ready'?'已有相同镜头，直接查看即可。':'任务已记录，可继续探索。')
   }catch(e){$('cost').textContent=e.message+' 请先核实任务状态，不要重复提交。'}
-  finally{submitting=false;$('createVid').disabled=!info.video;$('createImg').disabled=!info.story}
+  finally{submitting=false;syncScene()}
  })
 }
 $('createVid').onclick=()=>create('video');$('createImg').onclick=()=>create('image')
 window.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey||busy)return
- if(e.key==='Escape'){modeTo('film');return}
+ if(e.key==='Escape'){modeTo(mode==='photo'?'actions':'film');return}
+ if(mode==='photo')return
  if(e.target.closest('input,textarea,button'))return
  if(e.key==='Enter'&&!state.ending){e.preventDefault();modeTo('write')}
  if(e.code==='Space'){e.preventDefault();modeTo(mode==='film'?'actions':'film')}
 })
-icons();display();listJobs();api('info').then(x=>info=x).catch(()=>notice('模型状态暂时不可用。'))
+icons();display();listJobs();api('info').then(x=>{info=x;syncScene()}).catch(()=>notice('模型状态暂时不可用。'))
 refresh();setInterval(refresh,6500)

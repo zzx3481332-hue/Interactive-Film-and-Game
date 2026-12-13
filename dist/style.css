@@ -53,4 +53,143 @@ textarea{resize:vertical;background:#0e1012;width:100%;padding:12px;border-radiu
  .point,.point[data-key=forest]{font-size:12px;flex-direction:column;gap:8px}
 }
 @media(max-height:540px){#bottom{bottom:6px;gap:0}#transcript{max-width:90vw;line-height:1.35;font-size:14px}.point{font-size:12px}}
+/* Fold the cinema controls into a compact dock. */
+#actions,#extras,#prompt,.strip,#hatTools{
+ background:#121518e8;border:1px solid #ffffff30;border-radius:14px;padding:2px 5px;
+ pointer-events:auto;animation:dockIn .27s var(--ease);color:var(--ivory)
+}
+@keyframes dockIn{from{opacity:.45;transform:translateY(7px)}}
+#actions{gap:3px;margin-top:5px}
+#actions button,#extras button,.strip button,#prompt button{min-width:42px;border-radius:10px}
+#extras,.strip,#hatTools{display:flex;align-items:center}
+#extras{margin-top:2px;padding:0 5px}
+#extras svg,#prompt svg,.strip svg{width:18px;height:18px}
+#actions #continue,#poseResume,#more[aria-expanded=true],#hat[aria-pressed=true]{color:var(--gold)}
+#actions button:hover:not(:disabled),#prompt button:hover:not(:disabled){background:#fff2c811}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ #actions button:not(:disabled):hover{transform:translateY(-3px) scale(1.07)}
+ #actions button:has(+ button:hover),#actions button:hover+button{transform:translateY(-1px) scale(1.025)}
+ #actions button:active{transform:scale(.95)}
+}
+#prompt{width:min(480px,96vw);margin-top:6px}
+#prompt:focus-within{border-color:var(--gold)}
+#prompt button{padding:0 6px}
+#act{padding:4px 6px}
+#send:disabled{color:#dfdad1}
+#viewfinder{display:grid;justify-items:center;gap:6px;pointer-events:auto}
+.strip{font-size:13px;gap:4px;padding:4px}
+.strip button{gap:5px;padding:0 9px}
+#lenses{display:flex;background:#07090c99;border-radius:9px;position:relative}
+#lenses:before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:33.333%;background:#f8d59526;border-radius:8px;transition:transform .29s var(--ease)}
+#lenses:has([data-lens=pov][aria-pressed=true]):before{transform:translateX(100%)}
+#lenses:has([data-lens=close][aria-pressed=true]):before{transform:translateX(200%)}
+#lenses button{position:relative}
+#lenses button[aria-pressed=true]{color:var(--gold)}
+#shutter{background:var(--ivory);color:var(--ink);border-radius:50%;min-width:44px}
+#shutter:hover{background:var(--gold)}
+#hatTools{font-size:12px;gap:10px;padding:0 12px}
+#hatSize{height:40px;width:min(110px,31vw);accent-color:var(--gold)}
+#game:has(#hatTools:not([hidden])) #stage{cursor:crosshair}
+#game:has(#viewfinder:not([hidden])) #stage:after{display:none}
+#draft{display:flex;align-items:center;gap:12px}
+#draft label{margin:0 auto 0 0}
+#draft button,#count{font-size:13px;color:var(--gold);padding:0}
+#count{font-variant-numeric:tabular-nums;color:var(--soft)}
+#scene{margin-top:0;caret-color:var(--gold);scrollbar-color:#796f5c #15181a}
+#library{border-top:1px solid var(--edge);margin-top:14px}
+summary{cursor:pointer;font-size:14px;line-height:48px}
+summary:hover,summary:focus-visible{color:var(--gold)}
+summary img{vertical-align:middle;margin:0 8px}
+#library .plain{margin:0}
+#library .makeBtns{margin:0}
+#clearDrafts,#reset{font-size:14px;padding:0 12px 0 0;text-underline-offset:5px}
+@media(max-width:680px){
+ #actions{width:min(360px,96vw);gap:0;padding:2px}
+ #actions button{min-width:0}
+ .strip{gap:0;padding:2px;font-size:12px}
+ .strip button{min-width:41px;padding:0 5px}
+ #poseResume span{display:none}
+}
+@media(max-width:355px){.strip button,#shutter{min-width:37px;min-height:39px}}
+@media(max-height:540px){
+ #actions,#prompt{margin-top:0}
+ #extras{position:fixed;right:8px;top:8px}
+ #hatTools{position:fixed;top:6px}
+}
 @media(prefers-reduced-motion:reduce){*,:after,:before{animation:none!important;transition:none!important}#movie,#photo{transform:none}}
+#rail{position:absolute;top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));z-index:2;background:#081820db;border:1px solid #cde6ed36;border-radius:12px;max-width:calc(100vw - 32px);font-size:13px;animation:dockIn .32s var(--ease)}
+#rail svg{width:16px;height:16px}
+#railToggle{width:100%;justify-content:start;border-radius:11px;font-size:13px}
+#progress{font-variant-numeric:tabular-nums;color:var(--gold)}
+#railToggle svg:last-child{margin-left:auto;transition:transform .25s}
+#railToggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#nodes{padding:0 12px 9px;max-height:min(46dvh,390px);overflow:auto;scrollbar-width:thin;scrollbar-color:#638e8d transparent}
+.stop{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:start;position:relative;min-height:35px;padding-left:20px;gap:6px}
+.stop>span{color:#b7c6cf;line-height:35px;white-space:nowrap}
+.stop:before,.stop:after{content:'';position:absolute;left:6px;top:18px;width:1px;height:100%;background:#7896a5}
+.stop:after{width:7px;height:7px;top:14px;left:2px;transform:rotate(45deg);border:1px solid #90abba;background:#173449}
+.stop:last-child:before{display:none}
+.stop.passed:after{background:#90abba}
+.stop[aria-current]:after{background:var(--gold);border-color:#fff1d7}
+.stop[aria-current]>span{color:var(--gold)}
+.stop button{display:flex;justify-content:start;min-height:35px;padding:0 4px;font-size:12px;gap:5px;color:#94e7d8;max-width:128px}
+.stop button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stop button:hover{color:var(--ivory)}
+#guide,#branchCue{color:#94e7d8;font-size:14px}
+#thread,#log{overflow-wrap:anywhere}
+#switchFilm{color:var(--gold);padding:10px;text-underline-offset:4px;font-size:13px}
+#dragHint{font-size:13px;pointer-events:none;text-shadow:0 1px 3px #000,0 2px 6px #000}
+#stage:has(#depth.on){cursor:grab}#stage:has(#depth.on):active{cursor:grabbing}
+#returnTrial{position:absolute;top:14px;right:16px;background:#081820d9;border-radius:10px;font-size:13px}
+#trialFilm{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#game[data-film=cloud] #continue{color:#ffca89}
+#game[data-film=cloud] #actions #continue span{display:inline}
+#game[data-film=cloud] #actions #continue{flex:none;padding:0 7px}
+#game[data-film=cloud] #line{max-width:36em}
+#game[data-film=cloud] #stage{background:#1c1c20}
+#game[data-film=cloud] #hint{font-size:13px}
+#voice[aria-pressed=true]{color:#9be4de}
+#game[data-film=cloud] #studio{color:#94e7d8}
+@media(max-height:540px){#rail{top:7px;left:7px}#nodes{max-height:36dvh}}
+/* Cloud City: pearl-blue locations, jade characters and a single gold flame. */
+#game .role,#game .role span{color:#98f4d7}
+#game .place,#game .place span{color:#acddff}
+#game .item,#game .item span,#itemTitle,#bag{color:#ffd28b}
+#game[data-film=cloud] .point{background:#0b171dd6;padding:0 10px;min-height:34px;border-radius:16px;gap:7px;font-size:14px}
+#game[data-film=cloud] .point em{background:currentColor;border:0}
+#game[data-film=cloud] .point:hover{background:#101e27}
+#game[data-film=cloud] #line{font-size:clamp(15px,1.2vw,21px);text-shadow:0 1px 3px #000,0 2px 8px #000}
+#game[data-film=cloud] #stage:after{background:linear-gradient(transparent 71%,#09151dbf)}
+#game[data-film=cloud] #bottom{gap:7px}
+#game[data-film=cloud] #rail{background:#071922ed}
+#rail .stop [data-step]{font-size:13px;color:#e2eaf4;white-space:nowrap;padding:0}
+#rail .stop [data-step]:disabled{opacity:.76}
+#rail .stop[aria-current] [data-step]{color:var(--gold)}
+#rail .stop button.branch{max-width:155px}
+#rail .stop button:hover{border-radius:8px}
+#artifact{width:100%;height:min(31dvh,280px);display:block;touch-action:none;cursor:grab;background:radial-gradient(ellipse,#473022,transparent 68%);margin-bottom:14px}
+#artifact:active{cursor:grabbing}
+#relic{width:min(398px,92vw);background:#121d21}
+#relic h2{font-size:18px}
+#relic .makeBtns{margin-bottom:0}
+#keep,#yes{border-color:#d7b17191;background:#77521e33}
+#trialFilm{opacity:0;transition:opacity .45s}
+#trialFilm.playing{opacity:1}
+.veil{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:1}
+#make{background:#122027}
+#make h2,#thread h2{font-size:19px;margin-bottom:12px}
+#make #scene{background:#071318}
+#cost,#guide{font-size:13px}
+#jobs{max-height:25dvh;overflow:auto}
+#jobs button{display:flex;justify-content:flex-start;width:100%;border-bottom:1px solid #ffffff29;font-size:14px}
+@media(max-width:680px){
+ #game[data-film=cloud] .point{font-size:12px;flex-direction:row;padding:0 7px;min-height:32px}
+ #game[data-film=cloud] #actions{gap:0}
+ #rail{top:7px;left:7px}
+ #rail .stop button.branch{max-width:134px}
+}
+@media(max-height:540px){
+ #game[data-film=cloud] #bottom{gap:1px}
+ #game[data-film=cloud] #hint{display:none}
+ #game[data-film=cloud] #line{font-size:13px}
+}
