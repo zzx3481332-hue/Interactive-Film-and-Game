@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "masterSHA256": "8770920d1b011dd368e36a048d9829f00cc58c742ce3c1e034a19acc972e566b",
   "fps": 24,
   "assets": {
@@ -17,7 +17,7 @@
     "costume": {
       "type": "wardrobe",
       "name": "红巾旅行装",
-      "frame": 35,
+      "frame": 19,
       "lock": "褪红棉围巾，米色亚麻卷袖，橄榄色旧马甲，深灰卷脚裤，棕色护腕，赤足。",
       "checks": [
         "围巾颜色、层次、风向无跳变",
@@ -27,7 +27,7 @@
     "lamp": {
       "type": "prop",
       "name": "长明莲花灯",
-      "frame": 8,
+      "frame": 0,
       "lock": "一盏小巧的鎏金莲花灯，重瓣嵌红宝石，细柄，单芯暖焰。取灯后始终由青年本人的右手握持，禁止镜像换手或复制。",
       "checks": [
         "一灯一焰、右手持灯",
@@ -53,7 +53,7 @@
     "nandi": {
       "type": "creature",
       "name": "南迪",
-      "frame": 420,
+      "frame": 394,
       "aliases": [
         "南迪",
         "白牛",
@@ -67,7 +67,7 @@
     "garuda": {
       "type": "creature",
       "name": "迦楼罗",
-      "frame": 968,
+      "frame": 925,
       "aliases": [
         "金鹰",
         "迦楼罗",
@@ -95,7 +95,7 @@
     "temple": {
       "type": "location",
       "name": "神殿内堂",
-      "frame": 43,
+      "frame": 71,
       "lock": "深色雕花石柱、烟尘和琥珀灯火，逆光门洞。"
     },
     "road": {
