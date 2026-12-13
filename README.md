@@ -1,5 +1,20 @@
 # 云海圣城 · 开放互动影游
 
+## 断桥定帧版 · 46.375 秒
+
+从 `a535c86` 继续，使用另行提供的 1080p/24fps MOV 和交互 HTML。原件、视频及全景图不进 Git。安装 Node.js 22+ 和 FFmpeg 后，在仓库根目录执行：
+
+```powershell
+node render/prepare-hold.mjs "飞书20261213-165653.mov" "云海失重_互动卡帧版.html"
+node server.mjs
+```
+
+打开 [本地新片](http://127.0.0.1:19571/?film=hold)。专用六幕服务（端口 19572）放入私有素材后默认使用新片，`?film=six` 仍可进入旧版。访问验证、旧版存档不变；新片的进度、草稿、预演及支线索引使用独立的 `cloudhold.v1.` 前缀。
+
+- 开头直播放映。断桥消散后停在 **35.375 秒**，左上「云海失重」可直达。点灯（1）、手（2）演完自动返回；眼睛进入全景，可拖动、滚轮调整，P 保存 JPG，Esc 返回。全景为参考 HTML 中的单幅宽景做柱面投影，不是可走动的三维关卡。工具栏「取景」只取当前影片，不切换第一视角。
+- Enter 自由输入，J 看预演。支线由「拍支线」打开，只有明确确认才提交。服务端使用第 849 帧（从 0 计）作为首尾参考。点左侧已完成支线单独播放，自动回到伸手帧，可再点其他支线或继续主线。生成画面是否严格对齐仍需验片。
+- 修改时间、坐标、六幕：`dist/hold-story.mjs`；播放器、布局、实时特效：`dist/hold.mjs`、`dist/hold.html`、`dist/hold.css`、`dist/hold-effects.mjs`。对话与支线沿用 `server.mjs`、`engine.mjs` 和 `jobs.mjs`。测试：`node --test`，Windows 装好 Chrome 和 Python Playwright 后运行 `python -X utf8 test/hold-browser.py --full`。
+
 ## 六幕写实试玩 · 灯火归途
 
 **[制作资产与验片手册](docs/lotus-assets.md)** · 运行 `node asset-kit.mjs export` 导出 11 项独立参考、6 幕拍摄单和走样反例。角色定妆、道具和分幕选用规则在 [assets/lotus.json](assets/lotus.json)。可选择对新支线启用人工造型复核。

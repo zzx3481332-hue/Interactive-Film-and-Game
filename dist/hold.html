@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>云海圣城 · 断桥凝时</title>
+<link rel="stylesheet" href="hold.css">
+<script defer src="lucide.min.js"></script>
+<script type="module" src="hold.mjs"></script>
+</head>
+<body>
+<main id="game" data-mode="film">
+ <section id="stage" aria-label="云海圣城">
+  <video id="master" preload="auto" muted playsinline src="media/cloudhold.mp4"></video>
+  <video id="branch" hidden playsinline></video>
+  <canvas id="magic" width="1920" height="1080"></canvas>
+  <div id="marks" hidden>
+   <button class="spot" id="hand" aria-label="手部 · 抓住他的手"><span>手部</span></button>
+   <button class="spot" id="lamp" aria-label="莲花灯 · 握紧莲花灯"><span>莲花灯</span></button>
+   <button class="spot" id="eyes" aria-label="眼睛 · 进入第一视角"><span>眼睛</span></button>
+  </div>
+ </section>
+ <canvas id="pov" hidden aria-label="第一视角 · 拖动环视"></canvas>
+ <div id="depth"></div>
+ <canvas id="air"></canvas>
+ <aside id="rail">
+  <button id="fold" aria-expanded="true" aria-controls="nodes">
+   <svg class="lotus" viewBox="0 0 44 32" aria-hidden="true"><path d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>
+   主线 <span id="progress">1 / 6</span><i data-lucide="chevron-up"></i>
+  </button>
+  <div id="nodes"></div>
+ </aside>
+ <aside id="patience">
+  <div><i data-lucide="heart-pulse"></i>耐心值 <span><b id="score">80</b> / 100</span></div>
+  <div class="track"><div id="meter"></div></div>
+ </aside>
+ <footer id="hud">
+  <div id="scene" hidden>
+   <p id="story" aria-live="polite"></p>
+   <div id="choices">
+    <button id="one"><kbd>1</kbd>握紧莲花灯</button>
+    <button id="two"><kbd>2</kbd>抓住他的手</button>
+   </div>
+   <small>拖动看四周　·　按 Enter 自由输入</small>
+  </div>
+  <div id="reply" hidden aria-live="polite"></div>
+  <form hidden id="prompt">
+   <button id="closeTalk" type="button" aria-label="收起对话"><i data-lucide="chevron-down"></i></button>
+   <input id="act" placeholder="说句话，或试一个动作…" autocomplete="off" maxlength="200" aria-label="自由输入">
+   <button id="mic" type="button" aria-label="语音输入" hidden><i data-lucide="mic"></i></button>
+   <button id="send" aria-label="发送"><i data-lucide="send"></i></button>
+  </form>
+  <nav id="tools">
+   <button id="next"></button>
+   <button id="talk" aria-label="说话"><i data-lucide="message-circle"></i><span>说话</span></button>
+   <button id="snap" aria-label="取景"><i data-lucide="camera"></i><span>取景</span></button>
+   <button id="journal" title="预演记录 · J" aria-label="预演记录"><i data-lucide="book-open"></i></button>
+   <button id="shoot" aria-label="拍支线" title="拍支线"><i data-lucide="video"></i></button>
+   <button id="more" aria-label="更多操作" aria-expanded="false" aria-controls="extras"><i data-lucide="ellipsis"></i></button>
+  </nav>
+  <div id="extras" hidden>
+   <button id="back">回到断桥</button><button id="sound">开启声音</button>
+   <button id="full">全屏</button><button id="reset">从头播放</button>
+  </div>
+ </footer>
+ <nav id="finder" hidden>
+  <button id="return"><i data-lucide="chevron-left"></i>返回定帧</button>
+  <button id="out" aria-label="拉远"><i data-lucide="minus"></i></button>
+  <button id="shutter" aria-label="保存照片" title="拍照 · P"><i data-lucide="camera"></i></button>
+  <button id="in" aria-label="拉近"><i data-lucide="plus"></i></button>
+  <button id="center">重置视角</button>
+ </nav>
+ <button id="exit" hidden><i data-lucide="chevron-left"></i>返回定帧</button>
+ <output id="note" role="status" hidden></output>
+</main>
+<dialog id="panel" aria-labelledby="heading">
+ <header><h2 id="heading"></h2><button id="closePanel" aria-label="关闭"><i data-lucide="x"></i></button></header>
+ <section id="history"></section>
+ <form id="studio">
+  <label for="idea">谁来接住青年？<span id="count"></span></label>
+  <textarea maxlength="500" id="idea" rows="3" placeholder="写一个名字，或描述营救的动作…"></textarea>
+  <p>支线收尾 · 云雾卷回断桥，青年执灯伸手，回到这一帧。</p>
+  <div><button type="button" id="restore">还原分镜</button><button id="generate">1080P · 4 秒</button></div>
+  <small id="charge">生成视频按实际用量计费，确认后才会提交。</small>
+ </form>
+</dialog>
+</body>
+</html>

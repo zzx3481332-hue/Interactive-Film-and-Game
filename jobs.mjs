@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto'
 import {submitVideo,lookup,makeImage,materialize} from './engine.mjs'
 import {frameJPEG,publishTake} from './continuity.mjs'
 import {hold} from './asset-review.mjs'
+import {hold as master} from './dist/hold-story.mjs'
 export const data=process.env.FILM_DATA||path.resolve('runtime/jobs')
 const busy=new Set()
 export function initJobs(){
@@ -61,6 +62,7 @@ async function poll(j){
  else setTimeout(()=>poll(j),9000).unref()
 }
 function sourceFile({src,time}){
+ if(src===master.src&&time===master.time&&fs.existsSync('dist/'+src))return 'dist/'+src
  if(!Number.isFinite(time)||time<0||(src==='media/lotus.mp4'?time>=48:time>30))throw Error('invalid_frame')
  let file
  if(/^media\/(lotus|sanctuary|forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
@@ -82,6 +84,10 @@ export function renderID(kind,prompt,frame,cut){
  return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,32)
 }
 export async function submitShot(prompt,frame,joinTime,send,cut){
+ if(frame?.src===master.src){
+  const still=await frameJPEG(sourceFile(frame),Math.round(master.time*24))
+  return submitVideo(prompt,send,still,4,still)
+ }
  if(cut){
   const file=sourceFile(frame)
   const p=cut.parent

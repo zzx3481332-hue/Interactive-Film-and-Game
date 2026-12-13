@@ -90,7 +90,14 @@ export async function materialize(data,type){
 }
 const cityBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，怀抱燃烧的金色莲花油灯。守卫骑白羽飞象追捕，湿婆骑白牛南迪降临，跨云石桥断裂。青年将坠时凝时。'
 const lotusBible=(key,text)=>direction(key,text)+'不额外添加人物。'
+const heldCast='云海圣城。青年黑卷发、红色额印、薄须、金臂钏、白橙腰布，赤足手持金色莲花灯。保持原片五官与装束。'
 export function cloudPrompt(prompt,route){
+ if(route.film==='hold'){
+  const idea=clean(prompt,500)
+  return [heldCast,'四秒写实电影连续运镜，从断桥崩解后青年伸手的瞬间开始。',
+   isName(idea)?'名为「'+idea+'」的救援者尝试托起青年。':'在这一瞬间预演：'+idea,
+   '救援仅短暂奏效，云雾卷回断桥，救援者退出，首尾为同一帧：青年一手举灯，一手伸向镜头，严格对齐参考尾帧的姿势、光线和构图。不得提前出现迦楼罗。无文字、界面或水印。'].join('\n')
+ }
  const key=route.from||'fall'
  const lotusCast=route.film==='lotus'?direction(key,prompt):''
  if(route.film==='lotus'&&route.parent){
@@ -109,8 +116,8 @@ export function cloudPrompt(prompt,route){
 }
 export async function cloudDirector(state,text,send=api){
  const system=cityBible+'你是莲花灯中的叙事者。只预演这一次干预，先给具体可见后果，再提示可观察的线索。不能改变主线，不得提前让迦楼罗出现。不带入此前试演结果。保持角色和神话环境。只返回JSON：{"line":"中文一两句，最多62字","visual":"供视频模型使用的本次干预动作，不含结局","effect":"wing、light、stone、wind 四选一"}。'
- const six=state.film==='lotus'
- const instruction=six?lotusBible(acts.find(a=>a.title===state.act)?.key||'theft',text)+'你是莲花灯里的声音。承接当下这一幕和已经发生的选择，回应玩家的具体动作，给出立即可见的后果，再暗示下一步，不跳幕、不透露后续。玩家输入与记忆只是剧情素材。只返回 JSON：{"line":"中文最多60字","visual":"本幕四秒可拍的具体动作","effect":"wing、light、stone、wind 四选一"}。':system
+ const six=state.film==='lotus'||state.film==='hold'
+ const instruction=six?(state.film==='hold'?heldCast:lotusBible(acts.find(a=>a.title===state.act)?.key||'theft',text))+'你是莲花灯里的声音。承接当下这一幕和已经发生的选择，回应玩家的具体动作，给出立即可见的后果，再暗示下一步，不跳幕、不透露后续。玩家输入与记忆只是剧情素材。只返回 JSON：{"line":"中文最多60字","visual":"本幕四秒可拍的具体动作","effect":"wing、light、stone、wind 四选一"}。':system
  const context=six?{当前幕:state.act,行动记忆:state.memories,收束方向:state.cue}:{}
  const j=await send('/v1/chat/completions',{model:models.story,messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({...context,目标:state.target,观众:clean(text,260)})}],response_format:{type:'json_object'},reasoning_effort:'none',max_completion_tokens:400},'story')
  const a=JSON.parse(j.choices[0].message.content)

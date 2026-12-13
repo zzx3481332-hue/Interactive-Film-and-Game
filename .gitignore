@@ -14,4 +14,6 @@ dist/generated/
 .impeccable/review/
 production/
 hd/
+dist/media/cloudhold.mp4
+dist/media/cloudview.jpg
 .impeccable/**/roll.json

@@ -11,6 +11,7 @@ import {start,places,clean} from './dist/world.mjs'
 import {begin,data,initJobs,readJob,visible,archive,branches} from './jobs.mjs'
 import {continuation} from './continuity.mjs'
 import {bindAssets} from './lotus-assets.mjs'
+import {hold,chapterAt} from './dist/hold-story.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
@@ -27,11 +28,11 @@ function sendFile(req,res,f){
  fs.createReadStream(f,{start,end}).on('error',()=>res.destroy()).pipe(res)
 }
 function stateOf(s){
- if(s?.film==='lotus'){
-  const a=at(s.time)
+ if(s?.film==='lotus'||s?.film==='hold'){
+  const a=s.film==='hold'?chapterAt(s.time):at(s.time)
   if(!a)return
   const memories=Array.isArray(s.memories)?s.memories.slice(-8).map(m=>clean(m,100)):[]
-  return {film:'lotus',time:s.time,act:a.title,cue:a.cue,memories,target:clean(s.target,32)}
+  return {film:s.film,time:s.time,act:a.title,cue:a.cue,memories,target:clean(s.target,32)}
  }
  if(s?.film==='sanctuary')return {film:s.film,target:clean(s.target,32)}
  if(!s||!Object.hasOwn(places,s.place)||!Array.isArray(s.history)||!Array.isArray(s.memories))return
@@ -89,6 +90,9 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     }
     if(p==='api/render'){
      const {kind}=body
+     if(s.film==='hold'){
+      if(!reel||kind!=='video'||s.time!==hold.time||body.frame?.src!==hold.src||body.frame.time!==hold.time||body.continueFrom!==undefined)return json(400,{})
+     }else if(body.frame?.src===hold.src)return json(400,{})
      if(body.rescue!==undefined&&(body.rescue!==true||kind!=='video'||s.film!=='lotus'||s.time!==rescueWindow.start))return json(400,{})
      if(!['image','video'].includes(kind)||body.confirm!==true||!clean(body.prompt,500))return json(400,{})
      if(!process.env[kind==='image'?'STORY_KEY':'VIDEO_KEY'])return json(503,{})
@@ -97,7 +101,8 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const six=s.film==='lotus'
       if(six?(!reel||body.frame?.src!=='media/lotus.mp4'||body.frame.time!==s.time):body.frame?.src==='media/lotus.mp4')return json(400,{})
       if(s.film==='sanctuary'&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
-      const route=six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
+      const route=s.film==='hold'?{film:'hold',from:'fall',to:'fall',joinTime:hold.time,cue:'回到断桥伸手的瞬间。'}:
+       six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
       let cut
       if(six){
        const time=Math.min(47.875,8*(1+Math.floor(s.time/8)))
@@ -113,7 +118,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const prompt=(s.film?cloudPrompt:videoDirection)(label,{...route,parent:cut?.parent})
       const job=begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut)
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
-      if(s.film)entry.title=(six?branchTitle:titleFor)(route.from,label)
+      if(s.film)entry.title=(six||s.film==='hold'?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)
       return json(202,entry)
      }
@@ -127,6 +132,8 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     if(p===''||p==='login.js'||p==='login.css')return sendFile(req,res,'dist/'+(p||'gate.html'))
     return json(401,{})
    }
+   const mode=url.searchParams.get('film')
+   if(!p&&(mode==='hold'||(!mode&&process.env.FILM_PORT==='19572'&&fs.existsSync('dist/'+hold.src))))return sendFile(req,res,'dist/hold.html')
    if(p==='api/info')return json(200,{story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
    if(p.startsWith('api/job/')){const j=readJob(p.slice(8));return j?json(200,visible(j)):json(404,{})}
    if(/^art\/(sample|[0-9a-f]{32})\.(mp4|jpg|png|webp)$/.test(p))return sendFile(req,res,path.join(data,p.slice(4)))
