@@ -9,6 +9,7 @@ import {routeFor} from './dist/threads.mjs'
 import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
 import {begin,data,initJobs,readJob,visible,archive,branches} from './jobs.mjs'
+import {continuation} from './continuity.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
@@ -96,7 +97,20 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       if(six?(!reel||body.frame?.src!=='media/lotus.mp4'||body.frame.time!==s.time):body.frame?.src==='media/lotus.mp4')return json(400,{})
       if(s.film==='sanctuary'&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
       const route=six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
-      const job=begin(kind,(s.film?cloudPrompt:videoDirection)(label,route),body.frame,route.joinTime)
+      let cut
+      if(six){
+       const time=Math.min(47.875,8*(1+Math.floor(s.time/8)))
+       if(s.time>=time)return json(400,{})
+       let parent
+       if(body.continueFrom!==undefined){
+        if(!/^[a-f0-9]{32}$/.test(body.continueFrom))return json(400,{})
+        try{parent=continuation(branches(reel),body.continueFrom,route.from)}
+        catch{return json(400,{})}
+       }
+       cut={start:s.time,time,parent}
+      }
+      const prompt=(s.film?cloudPrompt:videoDirection)(label,{...route,parent:cut?.parent})
+      const job=begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut)
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
       if(s.film)entry.title=(six?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)

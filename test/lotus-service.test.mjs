@@ -33,7 +33,7 @@ test('invalid time and cross-film submissions never reach a provider',async t=>{
   return previous(target,...args)
  }
  try{
-  for(const change of [{rescue:true},{rescue:true,kind:'image'},{frame:null},{frame:{...frame,time:2}},{state:{film:'sanctuary'}},{state:{...state,time:48}},{reel:null},{frame:{...frame,src:'media/sanctuary.mp4'}}]){
+  for(const change of [{continueFrom:'a'.repeat(32)},{continueFrom:'../../x'},{rescue:true},{rescue:true,kind:'image'},{frame:null},{frame:{...frame,time:2}},{state:{film:'sanctuary'}},{state:{...state,time:48}},{reel:null},{frame:{...frame,src:'media/sanctuary.mp4'}}]){
    assert.equal((await request({...spec,...change})).status,400)
   }
  }finally{

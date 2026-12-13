@@ -91,6 +91,11 @@ const cityBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄
 const lotusCast='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，手持燃烧的金色莲花灯。白翼飞象、白牛南迪、金鹰迦楼罗。保持同一青年和灯。'
 const lotusBible=lotusCast+'不额外添加人物。'
 export function cloudPrompt(prompt,route){
+ if(route.film==='lotus'&&route.parent){
+  return [lotusCast,'这是「'+clean(route.parent.title,48)+'」的下一镜，真实电影四秒连续跟拍。严格从首帧已有的身体姿态、速度、相机方向和光线接着拍。绝不重演坠落或重复上一段已经完成的救援。',
+   '让新动作接力发生：'+clean(prompt,500)+'。已有角色顺势让出画面，同一青年始终握紧莲花灯，动作有惯性。',
+   '末秒收束：'+route.cue+'完全对齐参考尾帧人物姿态、构图、运动趋势和景别。无跳切、字幕、界面、水印。'].join('\n')
+ }
  if(route.film==='lotus'&&route.joinTime){
   const idea=clean(prompt,500)
   return [lotusCast,'写实电影，四秒一镜到底。紧跟首帧翻滚下坠的青年，保持光向、衣物和运动惯性。',

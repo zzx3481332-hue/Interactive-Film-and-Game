@@ -1,7 +1,7 @@
 import {places} from './world.mjs'
 
 const $=id=>document.getElementById(id)
-export function timeline({read,save,steps,choose,create,seek,unlocked,compact=false,paint}){
+export function timeline({read,save,steps,choose,create,seek,unlocked,compact=false,paint,plan,combine}){
  let open=read('rail',innerWidth>=900&&innerHeight>=600)
  function fold(){
   $('nodes').hidden=!open
@@ -27,7 +27,13 @@ export function timeline({read,save,steps,choose,create,seek,unlocked,compact=fa
    else title.textContent=name
    row.append(title)
    const paths=document.createElement('div')
-   for(const job of jobs.filter(j=>j.kind==='video'&&j.from===key)){
+   const group=plan?.(key,jobs)
+   const entries=jobs.filter(j=>j.kind==='video'&&j.from===key)
+   if(group){
+    const order=new Map(group.clips.map((c,n)=>[c.id,n]))
+    entries.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity))
+   }
+   for(const job of entries){
     const b=document.createElement('button')
     b.className='branch';b.title=job.label
     b.innerHTML='<i data-lucide="move-right"></i><span></span>'
@@ -38,6 +44,18 @@ export function timeline({read,save,steps,choose,create,seek,unlocked,compact=fa
     b.onclick=()=>choose(job)
     paths.append(b)
    }
+   let tools=paths
+   if(group){
+    tools=document.createElement('div')
+    tools.className='joinTools'
+    const join=document.createElement('button')
+    join.dataset.join=key
+    join.innerHTML='<i data-lucide="git-merge"></i>合入主线'
+    join.title=name+' · 播放连续镜头并接回主线'
+    join.setAttribute('aria-label',join.title)
+    join.onclick=()=>combine(group)
+    tools.append(join);paths.append(tools)
+   }
    if(i===index&&allow){
     const b=document.createElement('button')
     b.id='fork';b.innerHTML='<i data-lucide="plus"></i>拍支线';b.onclick=create
@@ -46,7 +64,7 @@ export function timeline({read,save,steps,choose,create,seek,unlocked,compact=fa
      b.title=key==='fall'?'拍摄救援支线':'拍摄支线'
      b.setAttribute('aria-label',b.title)
     }
-    paths.append(b)
+    tools.append(b)
    }
    row.append(paths);nodes.append(row)
   }

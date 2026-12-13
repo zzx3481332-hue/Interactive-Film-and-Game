@@ -6,13 +6,14 @@ body:has(#game[data-edition=six]){
 #game[data-edition=six]{
  & #bottom{bottom:max(15px,env(safe-area-inset-bottom));gap:4px}
  &:not([data-mode=film]) #stage:after{background:linear-gradient(transparent 78%,#06101bb0)}
- & #line{font-size:13px;line-height:1.45}
- & #change{font-size:11px}
+ & #line{font-size:15px;line-height:1.45}
+ & #change{font-size:13px}
+ & #switchFilm{font-size:14px}
  & #actions,& #extras{width:auto;gap:1px;padding:2px 4px;border-radius:12px;margin-top:2px;background:#06141cd9;border-color:#c1e6de35}
  & #actions button,& #extras button,& #returnTrial,& #flowOn{
-  font-size:12px;min-width:32px;min-height:32px;gap:4px;padding:0 6px;flex:none;border-radius:8px
+  font-size:14px;min-width:36px;min-height:36px;gap:5px;padding:0 7px;flex:none;border-radius:8px
  }
- & #actions svg,& #extras svg,& #actions img,& #flowOn svg{height:15px;width:15px}
+ & #actions svg,& #extras svg,& #actions img,& #flowOn svg{height:17px;width:17px}
  & #moves[aria-expanded=true]{background:#ffdd9e18;color:var(--gold)}
  & #actions :is(#compose,#pose) span{display:none}
  & #actions #moves span{display:inline}
@@ -35,15 +36,20 @@ body:has(#game[data-edition=six]){
  }
  & .point:is(:hover,:focus-visible) span{opacity:1;translate:0 2px}
  & #rail,& #branchStatus{left:var(--edgeX);top:var(--edgeY);border-radius:9px;background:#08161dcc;border:1px solid #f8d59538}
- & #rail svg{width:13px;height:13px}
- & #railToggle{font-size:11px;min-height:28px;gap:5px;padding:0 7px}
- & #nodes{padding:0 6px 5px;max-height:min(41dvh,290px)}
- & .stop{min-height:25px;padding-left:16px;gap:3px}
- & .stop:before{top:13px}
- & .stop:after{top:10px;width:5px;height:5px;left:3px}
- & #rail .stop button{min-width:23px;min-height:25px;font-size:11px;gap:3px;padding:0 2px}
+ & #rail svg{width:15px;height:15px;flex:none}
+ & #railToggle{font-size:13px;min-height:32px;gap:6px;padding:0 9px}
+ & #nodes{padding:0 8px 6px;max-height:min(42dvh,345px)}
+ & .stop{min-height:29px;padding-left:18px;gap:4px}
+ & .stop:before{top:15px}
+ & .stop:after{top:12px;width:6px;height:6px;left:3px}
+ & #rail .stop button{min-width:26px;min-height:29px;font-size:13px;gap:4px;padding:0 2px}
+ & .joinTools{display:flex;align-items:center;gap:4px}
+ & #rail .stop button[data-join]{color:var(--relic);border-radius:8px;white-space:nowrap}
+ & #rail .stop button[data-join]:hover{background:#ffda921a}
+ & #rail .stop button[data-join]:hover svg{transform:translateY(-1px)}
+ & #rail .stop button[data-join] svg{transition:transform .2s}
  & #rail .stop #fork{justify-content:center}
- & #rail .stop button.branch{max-width:112px}
+ & #rail .stop button.branch{max-width:138px}
  & #branchStatus{position:absolute;z-index:2;display:flex;align-items:center;font-size:11px;padding:5px 9px;gap:7px;color:var(--character)}
  & #branchStatus:not([hidden])+#rail{top:calc(var(--edgeY) + 31px)}
  & #branchStatus:before{content:'';width:9px;height:9px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:orbit .84s linear infinite}
@@ -84,7 +90,10 @@ body:has(#game[data-edition=six]){
  #game[data-edition=six] .stop:after{top:13px}
  body:has(#game[data-edition=six]) dialog textarea{font-size:16px}
 }
-@media(max-width:380px){
+@media(max-width:420px){
+ #game[data-edition=six] #actions button{min-width:33px;padding:0 5px}
+}
+@media(max-width:355px){
  #game[data-edition=six] #actions button{min-width:29px;padding:0 4px}
  #game[data-edition=six] #actions #moves span{display:none}
 }

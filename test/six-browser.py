@@ -1,6 +1,6 @@
 """Real Google Chrome via CDP. Never creates paid video. Supply a private URL and FILM_ACCESS_FILE for remote."""
 from pathlib import Path
-import subprocess, sys, os, tempfile, shutil, time
+import subprocess, sys, os, tempfile, shutil, time, json
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 out=root/'artifacts'
@@ -26,7 +26,29 @@ try:
   page.route('**/api/render',lambda r:(renders.append('unexpected'),r.abort()))
   if not remote:
    page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[dict(id='test-branch',film='lotus',kind='video',status='ready',title='断桥凝时 · 白羽引风',label='让白羽托住青年',cue='沿云海下坠。',asset='media/lotus.mp4',frame=dict(time=27),**{'from':'bridge'})]}))
-  page.set_viewport_size(dict(width=1440,height=810))
+  live_mix=remote and '--live-mix' in sys.argv
+  mix=live_mix or '--mix' in sys.argv
+  if mix:
+   # Disposable Chrome profile, simulated shelf, real media, real player, no render requests.
+   def take(i,title,asset):
+    return dict(id='take'+str(i),at=i,kind='video',film='lotus',frame=dict(time=36),
+     title='云海失重 · '+title,label=title,cue='金翼归城',joinTime=40,to='rescue',
+     status='ready',asset='media/'+asset+'.mp4',**{'from':'fall'})
+   rows=[take(3,'大象赴援','city'),take(2,'云中回声','ride'),take(1,'飞龙赴援','whitewing')]
+   if not live_mix:
+    asset='art/'+'f'*32+'.mp4'
+    rows[0]['edit']=dict(ids=['take1','take2','take3'],asset=asset,start=36,time=40,frames=96)
+    page.route('**/'+asset,lambda r:r.continue_(url=base.split('?')[0]+'media/whitewing.mp4'))
+   if live_mix:
+    rows=json.loads(os.environ['FILM_MIX_ROWS'])
+    assert len(rows)==3 and all(r['asset'].startswith('art/') and r['status']=='ready' for r in rows)
+   edit=next(j['edit'] for j in rows if 'edit' in j)
+   page.route('**/api/branches',lambda r:r.fulfill(json={'branches':rows}))
+   page.add_init_script("""if(!sessionStorage.mix){
+     sessionStorage.mix='1';localStorage['lotus.v1.more']='true'
+     localStorage['lotus.v1.resume']=JSON.stringify({time:36,held:true})
+   }""".replace('time:36','time:'+str(edit['start'])))
+  page.set_viewport_size(dict(width=1840 if mix else 1440,height=920 if mix else 810))
   page.goto(base,wait_until='domcontentloaded')
   if remote and page.locator('#code').count():
    page.fill('#code',Path(os.environ['FILM_ACCESS_FILE']).read_text().strip())
@@ -58,9 +80,9 @@ try:
    print(i,check('[movie.currentTime,game.dataset.depth,document.querySelector("#line").innerText]'),flush=True)
    assert not page.is_visible('#decisions') and not page.is_visible('#hint')
    assert page.locator('#points button').count()>=2
-   assert check('actions.getBoundingClientRect().height<=42')
+   assert check('actions.offsetHeight<=42')
    assert check('movie.videoWidth===1920 && movie.videoHeight===1080 && movie.duration===48')
-  stop('theft')
+  stop('fall' if mix else 'theft')
   def metrics():
    return check("[devicePixelRatio, ...['actions','rail','line'].map(id=>{let e=document.getElementById(id);return [e.offsetWidth,e.offsetHeight,getComputedStyle(e).fontSize]})]")
   original=metrics()
@@ -70,7 +92,64 @@ try:
    page.mouse.wheel(0,delta);page.wait_for_timeout(250)
    assert metrics()==original
   page.keyboard.up('Control')
-  assert check("getComputedStyle(document.querySelector('.point.item')).color===getComputedStyle(document.querySelector('#line .item')).color")
+  kind='role' if mix else 'item'
+  assert check(f"getComputedStyle(document.querySelector('.point.{kind}')).color===getComputedStyle(document.querySelector('#line .{kind}')).color")
+  if mix:
+   page.wait_for_selector('[data-step=fall]+div .branch')
+   screen('mix')
+   sizes=check("""['[data-step=fall]','.branch','#line','#continue','#extras button'].map(sel=>{
+    const e=document.querySelector(sel);return [parseFloat(getComputedStyle(e).fontSize),e.offsetHeight]})""")
+   print('sizes',sizes,flush=True)
+   assert sizes[0][0]>=13 and sizes[1][0]>=13 and sizes[2][0]>=15 and sizes[3][1]>=36 and sizes[4][1]>=36
+   group='[data-join=fall]'
+   assert page.is_visible(group) and page.locator(group+' svg').count()==1
+   original_take=next(j for j in rows if j.get('edit')==edit)
+   page.locator('.branch').filter(has_text=original_take['title'].split(' · ')[-1]).first.click()
+   assert page.inner_text('#watch')=='只看这一段' and page.inner_text('#follow')=='合入主线'
+   click('#watch')
+   wait('document.querySelector("#trialFilm")?.currentTime>.05')
+   assert check('trialFilm.currentSrc.endsWith('+json.dumps('/'+original_take['asset'])+')')
+   page.keyboard.press('Escape')
+   stop('fall')
+   click(group)
+   wait('document.querySelector("#trialFilm")?.currentTime>.1')
+   assert check('trialFilm.currentSrc.endsWith('+json.dumps('/'+edit['asset'])+')')
+   page.keyboard.press('Escape')
+   stop('fall')
+   assert abs(check('movie.currentTime')-edit['start'])<.05
+   click('#continue')
+   wait('document.querySelector("#trialFilm")?.currentTime>.1')
+   check('window.joinedVideo=trialFilm;true')
+   assert abs(check('trialFilm.duration')-edit['frames']/24)<.06
+   for i,fraction in enumerate([.12,.36,.55,.78,.89]):
+    wait('document.querySelector("#trialFilm")?.currentTime>'+str(fraction*edit['frames']/24))
+    assert check('movie.paused && trialFilm===window.joinedVideo')
+    if live_mix and i in [1,3]:screen('seam-'+str(i))
+   print('one video',check('[trialFilm.videoWidth,trialFilm.videoHeight,trialFilm.duration]'),flush=True)
+   wait('game.dataset.mode==="film" && movie.currentTime>=40 && movie.currentTime<43')
+   stop('rescue')
+   assert check('movie.currentTime===46 && !document.querySelector("#trialFilm")')
+   screen('joined')
+   page.reload(wait_until='domcontentloaded')
+   stop('rescue')
+   assert page.is_visible(group) and page.locator('.branch').count()==3
+   page.set_viewport_size(dict(width=390,height=844))
+   screen('mix-mobile')
+   assert check('actions.scrollWidth<=actions.clientWidth && nodes.scrollWidth<=nodes.clientWidth')
+   click(group)
+   wait('document.querySelector("#trialFilm")?.currentTime>.1')
+   click('#returnTrial')
+   stop('rescue')
+   if live_mix:
+    assert not renders and not errors
+    print('PASS live mix')
+    sys.exit(0)
+   page.route('**/'+edit['asset'],lambda r:r.abort())
+   click(group)
+   wait("game.dataset.mode==='actions' && movie.currentTime===46 && !document.querySelector('#trialFilm')")
+   assert not renders and not errors,(renders,errors)
+   print('PASS mix')
+   sys.exit(0)
   click('#look')
   wait("game.dataset.mode==='temple'")
   assert not page.locator('#exitTemple').count() and page.get_attribute('#look','aria-pressed')=='true'

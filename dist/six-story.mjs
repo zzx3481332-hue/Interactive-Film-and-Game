@@ -33,21 +33,21 @@ export const acts=[
   moves:[['把火分给万家','light','一星灯火分作千万点，顺着金翼飘向圣城。'],['为迷途者留灯','wing','你在迦楼罗的金羽上留下火种。往后，每一个坠落的人都能看见它。']]}
 ]
 export const at=t=>Number.isFinite(t)&&t>=0&&t<48?acts[Math.floor(t/8)]:undefined
-// One immutable playback order per visit. A poll can add shots only to the next visit.
+// The browser must never guess how to splice two independent takes. Only
+// play a single, server-validated edit with all of its source shots present.
 export function joinPlan(key,jobs){
  const index=acts.findIndex(a=>a.key===key)
  if(index<0)return null
- const unique=new Map()
- for(const j of jobs){
-  if(j.film!=='lotus'||j.from!==key||j.kind!=='video'||j.status!=='ready'||!j.id)continue
-  if(at(j.frame?.time)?.key!==key||!/^(?:art|media)\/[\w-]+\.mp4$/.test(j.asset))continue
-  unique.set(j.id,j)
+ const available=new Map(jobs.filter(j=>j.film==='lotus'&&j.kind==='video'&&j.status==='ready'&&j.from===key&&j.asset&&at(j.frame?.time)?.key===key).map(j=>[j.id,j]))
+ for(const j of available.values()){
+  const e=j.edit
+  if(!e||!Array.isArray(e.ids)||!e.ids.length||e.ids.at(-1)!==j.id||new Set(e.ids).size!==e.ids.length)continue
+  if(!/^art\/[a-f0-9]{32}\.mp4$/.test(e.asset)||at(e.start)?.key!==key||!Number.isInteger(e.frames)||e.frames<2)continue
+  if(e.time!==(key==='rescue'?47.875:(index+1)*8)||e.time<=e.start)continue
+  const clips=e.ids.map(id=>available.get(id))
+  if(clips.every(Boolean))return {...e,key,clips,nextStop:index+1}
  }
- if(unique.size<2)return null
- const clips=[...unique.values()].sort((a,b)=>a.frame.time-b.frame.time||a.at-b.at||a.id.localeCompare(b.id))
- // There is no seventh act: let the master carry the final approach and ending.
- const time=key==='rescue'?Math.max(acts[index].stop,clips.at(-1).frame.time):(index+1)*8
- return {key,clips,time,nextStop:index+1}
+ return null
 }
 export const catchSpark=(mask,i)=>[0,1,2].includes(i)?mask|(1<<i):mask
 export function route(t,rescue=false){

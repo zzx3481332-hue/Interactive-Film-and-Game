@@ -5,7 +5,7 @@ import {freeze,release,canPose,focusUV,project,snapshot} from './depth.mjs'
 import {toggle,chime} from './fx.mjs'
 import {viewfinder} from './viewfinder.mjs'
 import * as cloud from './cloud-story.mjs'
-import {acts,at,options,decide,memory,ending,route,branchTitle,catchSpark,rescueWindow} from './six-story.mjs'
+import {acts,at,options,decide,memory,ending,route,branchTitle,catchSpark,rescueWindow,joinPlan} from './six-story.mjs'
 import {temple} from './temple.mjs'
 import {timeline,mergeJobs,playerKey} from './rail.mjs'
 
@@ -27,7 +27,12 @@ const filmId=six?'lotus':'sanctuary'
 let path=read('path',[]),nextStop=0,sparks=0
 const pick=()=>path[acts.indexOf(act())]
 const clipTime=()=>Math.min(47.999,film.currentTime)
-const payload=()=>six?{film:filmId,time:clipTime(),target,memories:memory(path,act())}:{film:filmId,target}
+let echoes=read('echoes',{})
+function payload(){
+ if(!six)return {film:filmId,target}
+ const past=acts.slice(0,acts.indexOf(act())+1).flatMap(a=>echoes[a.key]?[echoes[a.key]]:[])
+ return {film:filmId,time:clipTime(),target,memories:[...past.slice(-2),...memory(path,act())]}
+}
 
 const finder=viewfinder({read,save,notice,back:()=>ui('actions'),proceed,captured:photo})
 const sets={
@@ -93,7 +98,8 @@ function caption(text,line=$('line')){
   span.textContent=term;line.append(span)
  }
 }
-const rail=timeline({read,save,steps:chapters,choose:review,create:studio,seek:jump,unlocked,compact:six,paint:six?caption:null})
+const rail=timeline({read,save,steps:chapters,choose:review,create:studio,seek:jump,unlocked,compact:six,paint:six?caption:null,
+ plan:six?joinPlan:null,combine})
 function choose(index,free){
  const a=act()
  const prior=pick()
@@ -193,12 +199,14 @@ function pause(){
  if(mode!=='film')return
  film.pause();freeze(film);ui('actions');line()
 }
-function proceed(){
+function proceed({plain=false}={}){
  if(!['actions','photo','write'].includes(mode))return
- if(held){held=false;if(!six)finale=true}
  if(six&&current()==='theft'&&!read('lamp',false)){
   held=nextStop>0;collect();$('relic').addEventListener('close',proceed,{once:true});return
  }
+ const group=six&&held&&!plain&&mode==='actions'&&joinPlan(current(),jobs)
+ if(group)return combine(group)
+ if(held){held=false;if(!six)finale=true}
  const uncover=six&&canPose()?dissolve(film):null
  ui('film');release();line()
  uncover?.()
@@ -208,7 +216,7 @@ function clock(){
  if(mode!=='film')return
  if(six){
   const a=acts[nextStop]
-  if(a&&film.currentTime>=a.stop)return seekSix(a.stop,true,false,a.key==='fall')
+  if(a&&film.currentTime>=stamps[a.key])return seekSix(stamps[a.key],true,false,a.key==='fall')
  }else if(!finale&&film.currentTime>=holdAt){
   held=true;film.pause()
   film.currentTime=holdAt
@@ -239,7 +247,7 @@ function track(){
 }
 function restart(){
  held=finale=false;target='青年'
- if(six){path=[];nextStop=0;save('path',path);save('resume',null)}
+ if(six){path=[];echoes={};nextStop=0;save('echoes',echoes);save('path',path);save('resume',null)}
  ui('film');release();film.currentTime=0;line()
  film.play().catch(()=>pause())
 }
@@ -272,7 +280,7 @@ function seekSix(time,isStop,fade=false,offer=false){
  nextStop=index+Number(isStop||time>=acts[index].stop)
  const arrive=()=>{
   freeze(film);ui('actions');line();done?.()
-  if(offer&&!jobs.some(j=>j.joinTime===rescueWindow.end&&j.status==='pending'))openRescue()
+  if(offer&&!joinPlan('fall',jobs)&&!jobs.some(j=>j.joinTime===rescueWindow.end&&j.status==='pending'))openRescue()
  }
  if(film.readyState>=2&&film.currentTime===time)return arrive()
  film.addEventListener('seeked',arrive,{once:true})
@@ -293,8 +301,38 @@ function jump(key){
  },{once:true})
  film.currentTime=stamps[key]
 }
+function resumeMaster(time,index){
+ const done=dissolve(preview||film)
+ clearTrial();held=false;release();ui('seeking')
+ nextStop=index
+ const resume=()=>{
+  save('resume',{time,held:false})
+  ui('film');game.dataset.shot=current();line()
+  done?.()
+  film.play().catch(()=>pause())
+ }
+ if(film.currentTime===time&&film.readyState>=2)return resume()
+ film.addEventListener('seeked',resume,{once:true})
+ film.currentTime=time
+}
+function combine(group){
+ if(!six||!['actions','ending'].includes(mode))return
+ ui('trial')
+ caption(group.clips.length>1?'灯火接力 · '+group.clips.length+' 段':'')
+ playTrial(group.asset,{group})
+}
+function extension(){
+ const group=joinPlan(current(),jobs)
+ // A cut can be extended only within its own chapter. References are resolved
+ // and checked from this player's archive again on the server.
+ if(group)return group.ids.at(-1)
+ return jobs.find(j=>j.from===current()&&j.kind==='video'&&j.status==='ready'&&!j.review&&j.asset&&j.frame?.time===clipTime())?.id
+}
+function atRescue(){
+ return current()==='fall'&&(film.currentTime===rescueWindow.start||held&&!!joinPlan('fall',jobs))
+}
 // Keep the suspended master intact until the player accepts the moving preview.
-function playTrial(src,{motion=false,join=false}={}){
+function playTrial(src,{motion=false,join=false,group=null}={}){
  const v=preview=document.createElement('video')
  v.playsInline=true;v.muted=true;v.id='trialFilm'
  v.src=src
@@ -303,23 +341,19 @@ function playTrial(src,{motion=false,join=false}={}){
  const end=Math.min(start+1.55,next-.05,47.94)
  const accept=()=>{
   if(preview!==v)return
+  if(group){
+   if(v.ended){
+    echoes[group.key]=acts[group.nextStop-1].title+'的接力：'+group.clips.map(j=>j.title||j.label).join('、').slice(0,80)
+    save('echoes',echoes)
+   }
+   return resumeMaster(group.time,group.nextStop)
+  }
   const time=join?rescueWindow.end:Math.max(start,Math.min(v.currentTime,end))
   if(!join&&current()==='theft'&&!read('lamp',false)){
    v.pause();v.onended=null;v.ontimeupdate=null;collect()
    $('relic').addEventListener('close',accept,{once:true});return
   }
-  const done=dissolve(v)
-  clearTrial();held=false;release();ui('seeking')
-  if(join)nextStop=acts.findIndex(a=>a.stop>time)
-  const resume=()=>{
-   save('resume',{time,held:false})
-   ui('film');game.dataset.shot=current();line()
-   done?.()
-   film.play().catch(()=>pause())
-  }
-  if(film.currentTime===time&&film.readyState>=2)return resume()
-  film.addEventListener('seeked',resume,{once:true})
-  film.currentTime=time
+  resumeMaster(time,join?acts.findIndex(a=>a.stop>time):nextStop)
  }
  if(motion){
   v.currentTime=start
@@ -333,19 +367,30 @@ function playTrial(src,{motion=false,join=false}={}){
   else v.ontimeupdate=check
   $('flowOn').onclick=accept
  }
- v.onended=motion||join?accept:restore
+ if(group){
+  $('flowOn').lastChild.textContent='直达主线'
+  $('flowOn').onclick=accept
+  v.onwaiting=()=>{clearTimeout(stall);stall=setTimeout(()=>{if(preview===v)restore()},15000)}
+  v.onwaiting()
+ }
+ v.onended=motion||join||group?accept:restore
  v.onerror=()=>{if(preview===v){restore();notice('支线读取失败，已回到原画面。')}}
  v.onplaying=()=>{
   if(preview!==v)return
   v.classList.add('playing')
-  if(motion)$('flowOn').hidden=false
+  clearTimeout(stall)
+  if(motion||group)$('flowOn').hidden=false
   else $('line').textContent=''
  }
  $('light').before(v)
  v.play().catch(()=>{if(preview===v){restore();notice('这条支线暂时无法播放。')}})
 }
+let stall
 function clearTrial(){
  epoch++
+ clearTimeout(stall)
+ if(preview)preview.onwaiting=null
+ $('flowOn').lastChild.textContent='接着看';$('flowOn').onclick=null
  preview?.pause();preview?.remove();preview=null
  delete game.dataset.reaction
  $('stage').getAnimations().forEach(a=>a.cancel())
@@ -469,6 +514,7 @@ $('journal').onclick=log
 function review(job){
  $('make').close()
  const ready=job.status==='ready'
+ const edit=six&&job.edit&&joinPlan(job.from,[job,...jobs.filter(j=>j.id!==job.id)])
  $('follow').hidden=finale||mode==='ending'
  caption(job.title||titleFor(job.from,job.label),$('thread').querySelector('h2'))
  caption((chapters.find(x=>x[0]===job.from)?.[1]||'支线')+' · '+Number(job.frame?.time||0).toFixed(2)+' 秒',$('branchAt'))
@@ -476,7 +522,11 @@ function review(job){
  caption(job.label,$('branchLabel'))
  caption(ready?'播完回到当前暂停点。'+job.cue:'尚未取得成片，请查看任务状态，勿重复提交。',$('branchCue'))
  $('watch').textContent='回看预演';$('watch').disabled=!ready
- if(join){
+ if(edit){
+  $('follow').hidden=true
+  $('watch').textContent='观看并接入主线'
+  caption('连贯镜头结束后，接回主线。',$('branchCue'))
+ }else if(join&&!job.review){
   $('follow').hidden=true
   $('watch').textContent='观看并接入终幕'
   if(ready)caption('救援结束后，跟随迦楼罗飞回圣城。',$('branchCue'))
@@ -488,7 +538,19 @@ function review(job){
  $('watch').onclick=()=>{
   $('thread').close();ui('trial')
   $('line').textContent=''
-  playTrial(job.asset,{join})
+  playTrial(edit?edit.asset:job.asset,{join:join&&!job.review,group:edit})
+ }
+ if(job.review)caption('首尾帧未匹配，已保留单段回看。',$('branchCue'))
+ if(edit&&edit.clips.length>1){
+  $('watch').textContent='只看这一段'
+  $('watch').onclick=()=>{
+   $('thread').close();ui('trial');$('line').textContent=''
+   playTrial(job.asset)
+  }
+  $('follow').hidden=false
+  $('follow').textContent='合入主线'
+  $('follow').onclick=()=>{$('thread').close();combine(edit)}
+  caption('单段播完回到原处，合入主线则接着同行。',$('branchCue'))
  }
  $('thread').showModal()
 }
@@ -503,7 +565,7 @@ function syncRescue(){
  $('rescueSubmit').disabled=submitting||!info.video||!$('rescueText').value.trim()
  $('skipRescue').disabled=submitting
  $('rescueText').readOnly=submitting
- $('rescueCost').textContent=submitting?'正在提交…':info.video?'1080P · 4 秒 · 生成消耗额度':'未连接视频服务，可跳过继续主线。'
+ $('rescueCost').textContent=submitting?'正在提交…':info.video?(extension()?'接上段动作 · ':'')+'1080P · 4 秒 · 生成消耗额度':'未连接视频服务，可跳过继续主线。'
 }
 function openRescue(){
  $('rescueText').value=read('rescueDraft','')
@@ -513,18 +575,18 @@ function openRescue(){
 $('rescueText').oninput=()=>{
  save('rescueDraft',$('rescueText').value);syncRescue()
 }
-$('skipRescue').onclick=()=>{$('rescue').close();proceed()}
+$('skipRescue').onclick=()=>{$('rescue').close();proceed({plain:true})}
 $('rescueForm').onsubmit=async e=>{
  e.preventDefault()
- if(submitting||$('rescueSubmit').disabled||mode!=='actions'||film.currentTime!==rescueWindow.start)return
+ if(submitting||$('rescueSubmit').disabled||mode!=='actions'||!atRescue())return
  const prompt=$('rescueText').value.trim()
  if(!prompt)return
  submitting=true;syncRescue()
  const frame={src:'media/lotus.mp4',time:rescueWindow.start}
- const request=api('render',{kind:'video',rescue:true,confirm:true,state:payload(),frame,prompt,reel})
+ const request=api('render',{kind:'video',rescue:true,confirm:true,state:{...payload(),time:rescueWindow.start},frame,prompt,reel,continueFrom:extension()})
  $('rescue').close()
  pending('支线提交中')
- proceed()
+ proceed({plain:true})
  try{
   const job=await request
   if(read('rescueDraft','').trim()===prompt)save('rescueDraft',null)
@@ -548,10 +610,10 @@ function showPending(){
  if(!submitting)pending(jobs.some(j=>j.status==='pending')?'支线生成中':'')
 }
 function studio(ordinary=false){
- if(six&&ordinary!==true&&film.currentTime===rescueWindow.start)return openRescue()
+ if(six&&ordinary!==true&&atRescue())return openRescue()
  original=read('idea.'+current(),six?act().voice:held?'让白羽飞象翻身接住青年，灯芯迎风摇晃。':$('line').textContent)
  $('scene').value=read('draft.'+current(),original)
- caption('支线收尾 · '+cueAt(six?clipTime():film.currentTime).cue,$('guide'))
+ caption((six&&extension()?'接上段动作 · ':'支线收尾 · ')+cueAt(six?clipTime():film.currentTime).cue,$('guide'))
  $('cost').textContent=info.video?'视频按使用额度计费，确认后提交。':'当前未连接视频生成服务。'
  sync();$('make').showModal()
 }
@@ -570,14 +632,19 @@ $('yes').onclick=async()=>{
  $('confirm').close();submitting=true;sync()
  try{
   const frame={src:'media/'+filmId+'.mp4',time:six?clipTime():+film.currentTime.toFixed(3)}
-  const job=await api('render',{kind:'video',confirm:true,state:payload(),frame,prompt:$('scene').value.trim(),reel})
+  const job=await api('render',{kind:'video',confirm:true,state:payload(),frame,prompt:$('scene').value.trim(),reel,continueFrom:six?extension():undefined})
   merge([job]);$('make').close();notice('支线已记录，点左侧箭头查看。')
  }catch(e){$('cost').textContent=e.message+'，请核实状态，勿重复提交。'}
  finally{submitting=false;sync();showPending()}
 }
 function merge(rows){
  const finished=six&&rows.find(j=>j.status!=='pending'&&jobs.some(i=>i.id===j.id&&i.status==='pending'))
- jobs=mergeJobs(jobs,rows);for(const j of jobs)j.title??=titleFor(j.from,j.label);save('jobs',jobs);updateRail()
+ jobs=mergeJobs(jobs,rows);for(const j of jobs)j.title??=titleFor(j.from,j.label);save('jobs',jobs)
+ if(six)for(const a of acts){
+  const group=joinPlan(a.key,jobs)
+  stamps[a.key]=group?Math.min(a.stop,group.start):a.stop
+ }
+ updateRail()
  showPending()
  if(finished)notice(({ready:'支线已就绪',failed:'支线生成失败',uncertain:'支线状态待核实'}[finished.status]||'支线已更新')+' · '+finished.title)
  $('jobs').replaceChildren()
@@ -682,5 +749,5 @@ ui('film');line();track()
 const resume=six&&read('resume',null)
 if(resume&&at(resume.time)){
  ui('seeking')
- film.addEventListener('loadedmetadata',()=>seekSix(resume.held?at(resume.time).stop:resume.time,!!resume.held),{once:true})
+ film.addEventListener('loadedmetadata',()=>seekSix(resume.held?Math.min(resume.time,stamps[at(resume.time).key]):resume.time,!!resume.held),{once:true})
 }else film.play().catch(()=>{if(mode==='film')notice('点画面开始放映。')})

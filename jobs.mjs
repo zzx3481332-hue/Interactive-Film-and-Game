@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
 import {submitVideo,lookup,makeImage,materialize} from './engine.mjs'
+import {frameJPEG,publishTake} from './continuity.mjs'
 export const data=process.env.FILM_DATA||path.resolve('runtime/jobs')
 const busy=new Set()
 export function initJobs(){
@@ -24,12 +25,24 @@ export function readJob(id){
  if(!/^[a-f0-9]{32}$/.test(id)||!fs.existsSync(file(id)))return null
  return JSON.parse(fs.readFileSync(file(id),'utf8'))
 }
-export function visible({id,kind,status,asset}){return {id,kind,status,asset}}
+export function visible({id,kind,status,asset,review}){
+ const record={id,kind,status,asset}
+ if(review)record.review=true
+ if(kind==='video'&&status==='ready'&&/^[a-f0-9]{32}$/.test(id)){
+  const file=path.join(data,'edits',id+'.json')
+  if(fs.existsSync(file))record.edit=JSON.parse(fs.readFileSync(file,'utf8'))
+ }
+ return record
+}
 async function finish(j,payload){
  const bytes=await materialize(payload,j.kind)
  const ext=j.kind==='video'?'mp4':bytes[0]===255?'jpg':bytes[0]===82?'webp':'png'
  const name=j.id+'.'+ext
  fs.writeFileSync(path.join(data,name),bytes)
+ if(j.cut?.time){
+  try{await publishTake(data,j)}
+  catch(e){console.warn('edit review',j.id,e.name);j.review=true}
+ }
  save({...j,asset:'art/'+name,status:'ready'})
 }
 async function poll(j){
@@ -59,27 +72,36 @@ export async function sourceFrame(frame){
  if(stdout.length<1000)throw Error('empty_frame')
  return 'data:image/jpeg;base64,'+stdout.toString('base64')
 }
-export function renderID(kind,prompt,frame){
- return createHash('sha256').update(JSON.stringify([kind,prompt,frame?.src,frame?.time])).digest('hex').slice(0,32)
+export function renderID(kind,prompt,frame,cut){
+ const key=[kind,prompt,frame?.src,frame?.time]
+ if(cut)key.push(cut.time,cut.parent?.asset,cut.parent?.index)
+ return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,32)
 }
-export async function submitShot(prompt,frame,joinTime,send){
+export async function submitShot(prompt,frame,joinTime,send,cut){
+ if(cut){
+  const file=sourceFile(frame)
+  const p=cut.parent
+  const first=p?await frameJPEG(sourceFile({src:p.asset,time:0}),p.index):await frameJPEG(file,Math.floor(frame.time*24))
+  const last=await frameJPEG(file,Math.floor(joinTime*24))
+  return submitVideo(prompt,send,first,4,last)
+ }
  const first=frame?await sourceFrame(frame):''
  const last=joinTime?await sourceFrame({src:frame.src,time:joinTime}):''
  return submitVideo(prompt,send,first,4,last)
 }
-export function begin(kind,prompt,frame,joinTime){
+export function begin(kind,prompt,frame,joinTime,cut){
  if(frame)sourceFile(frame)
- const id=renderID(kind,prompt,frame)
+ const id=renderID(kind,prompt,frame,cut)
  const prior=readJob(id)
  if(prior)return visible(prior)
  const recent=fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>readJob(n.slice(0,32))).filter(j=>j.at>Date.now()-86400000)
  if(recent.some(j=>j.kind===kind&&j.status==='pending'))throw Error('busy')
  if(recent.filter(j=>j.kind===kind).length>=(kind==='video'?6:12))throw Error('limit')
- const j=save({id,kind,at:Date.now(),status:'pending'})
+ const j=save({id,kind,at:Date.now(),status:'pending',cut})
  ;(async()=>{
   try{
    if(kind==='image')await finish(j,await makeImage(prompt))
-   else {j.upstream=await submitShot(prompt,frame,joinTime);save(j);await poll(j)}
+   else {j.upstream=await submitShot(prompt,frame,joinTime,undefined,cut);save(j);await poll(j)}
   }catch(e){console.warn('create',j.id,e.name);save({...j,status:/^provider_4/.test(e.message)?'failed':'uncertain'})}
  })()
  return visible(j)
