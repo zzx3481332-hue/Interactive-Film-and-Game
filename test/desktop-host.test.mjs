@@ -20,6 +20,13 @@ test('desktop serves local movie ranges, never exposes pass and does not forward
   assert.deepEqual(Buffer.from(await image.arrayBuffer()),fs.readFileSync('dist/'+path))
  }
  assert.notEqual((await fetch(url+'/media/shiva.png')).status,200)
+ assert.ok(page.includes('id="titleMusic"')&&page.includes('media/title-theme.mp3'),'missing title music')
+ if(fs.existsSync('dist/media/title-theme.mp3')){
+  const music=await fetch(url+'/media/title-theme.mp3',{headers:{range:'bytes=0-31'}})
+  assert.equal(music.status,206)
+  assert.equal(music.headers.get('content-type'),'audio/mpeg')
+  assert.equal((await music.arrayBuffer()).byteLength,32)
+ }
  if(fs.existsSync('dist/media/cloudhold.mp4')){
   const r=await fetch(url+'/media/cloudhold.mp4',{headers:{range:'bytes=48-64'}})
   assert.equal(r.status,206)

@@ -21,7 +21,10 @@ elif '--installed' in sys.argv:
    import {readFileSync} from 'node:fs';
    createPlayer({root:process.cwd(),key:readFileSync('access.key','utf8').trim()}).listen(19587,'127.0.0.1')"""]
  server=subprocess.Popen([str(home/'runtime.exe'),*cmd],cwd=home)
-chrome=subprocess.Popen([r'C:\Program Files\Google\Chrome\Application\chrome.exe','--headless=new','--no-first-run','--no-default-browser-check','--user-data-dir='+str(profile),'--remote-debugging-port=0','--no-proxy-server','about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+# A separate local case for browsers which already permit audible autoplay.
+allow_autoplay=not remote and '--music' in sys.argv and '--allow-autoplay' in sys.argv
+policy=['--autoplay-policy=no-user-gesture-required'] if allow_autoplay else []
+chrome=subprocess.Popen([r'C:\Program Files\Google\Chrome\Application\chrome.exe','--headless=new','--no-first-run','--no-default-browser-check','--user-data-dir='+str(profile),'--remote-debugging-port=0','--no-proxy-server',*policy,'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
  for i in range(150):
   port=profile/'DevToolsActivePort'
@@ -60,7 +63,7 @@ try:
      job['asset']=asset
    history.append(dict(history[1],asset=None,status='failed',title='失败'))
   if '--balance' not in sys.argv:page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else []),'balance':{'story':20,'video':6}}))
-  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
+  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams','--music']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   if '--download' in sys.argv:
    import hashlib
@@ -114,6 +117,52 @@ try:
    assert check("frameCalls.join()==='fullscreen,windowed' && master.paused")
    print('PASS Chrome installed-window message contract, no browser fullscreen')
    sys.exit(0)
+  if '--music' in sys.argv:
+   assert page.locator('audio#titleMusic[loop]').count()==1, 'missing looping title music'
+   playing='!titleMusic.paused && !titleMusic.muted && titleMusic.currentTime>.15 && titleMusic.volume===.45'
+   wait('!titleMusic.paused || sound.title==="开启声音"')
+   blocked=check('titleMusic.paused')
+   if allow_autoplay:assert not blocked, 'expected autoplay without a click in the opt-in profile'
+   if blocked:page.mouse.click(75,240)
+   wait(playing)
+   assert check('Math.abs(titleMusic.duration-160)<.15 && master.paused && !master.muted')
+   check('titleMusic.currentTime=titleMusic.duration-.35')
+   wait('!titleMusic.seeking && titleMusic.currentTime<2 && '+playing)
+   click('#sound')
+   assert check('titleMusic.paused && master.muted')
+   page.reload(wait_until='domcontentloaded')
+   page.wait_for_selector('#startGame:enabled')
+   page.mouse.click(75,240)
+   assert check('master.muted && titleMusic.paused && sound.title==="开启声音"')
+   click('#sound')
+   wait(playing)
+   check("""window.fade=[]
+   titleMusic.addEventListener('volumechange',()=>fade.push([performance.now(),titleMusic.volume]))""")
+   click('#startGame')
+   wait('!master.paused && master.currentTime>.7 && titleMusic.paused')
+   assert check('!master.muted && titleMusic.currentTime===0 && titleMusic.volume===0')
+   assert check('fade.some(([,v])=>v>0 && v<.45) && fade.at(-1)[0]-fade[0][0]>250'),check('fade')
+   wait('master.currentTime>1.1')
+   page.reload(wait_until='domcontentloaded')
+   page.wait_for_selector('#startGame:enabled')
+   assert page.inner_text('#startGame').strip()=='继续游戏' and check('!master.muted')
+   wait('!titleMusic.paused || sound.title==="开启声音"')
+   resumed_auto=check('!titleMusic.paused')
+   if not resumed_auto:click('#sound')
+   wait(playing)
+   click('#startGame')
+   wait('!master.paused && master.currentTime>1 && titleMusic.paused && titleMusic.volume===0')
+   page.keyboard.press('Space')
+   assert check('master.paused && titleMusic.paused') and not errors and not renders,errors
+   click('#sound')
+   page.reload(wait_until='domcontentloaded')
+   page.wait_for_selector('#startGame:enabled')
+   assert check('master.muted && titleMusic.paused')
+   click('#fromStart')
+   wait('!master.paused && master.currentTime>.3')
+   assert check('master.muted && titleMusic.paused && master.currentTime<2') and not errors and not renders,errors
+   print('PASS Chrome: 160s track, loop, 45%, mute memory, fade, resume, muted restart. First play:', 'click' if blocked else 'automatic', 'autoplay after reload:',resumed_auto)
+   sys.exit(0)
   if '--title' in sys.argv:
    wait('document.querySelector("#gameName img")?.naturalWidth===2172')
    assert check("document.querySelector('link[rel=icon]').href.endsWith('/media/city-icon.png')")
@@ -137,6 +186,9 @@ try:
     shot('title-'+str(w))
     assert check("startGame.getBoundingClientRect().bottom<innerHeight && startGame.getBoundingClientRect().top>0")
    page.set_viewport_size(dict(width=1440,height=810))
+   page.mouse.click(75,240)
+   click('#sound')
+   assert check('master.muted && titleMusic.paused')
    click('#sound')
    assert check('!master.muted && master.paused')
    click('#full')
@@ -453,6 +505,8 @@ try:
   click('#resume')
   wait('!master.paused')
   click('#sound')
+  assert check('master.muted && !master.paused')
+  click('#sound')
   assert check('!master.muted && !master.paused')
   if '--full' not in sys.argv:check('master.currentTime=34.6')
   wait("game.dataset.mode==='held' && !master.seeking",90000)
@@ -511,9 +565,7 @@ try:
    assert page.inner_text('#remaining')=='余 0 次'
    choose('gpt-6.1-terra')
    assert page.is_disabled('#send')
-   # A reload starts muted; sound is enabled only after user input.
-   assert check('master.muted')
-   click('#sound')
+   assert check('!master.muted && titleMusic.paused')
   if page.is_visible('#closeTalk'):click('#closeTalk')
   for name,i in [('hand',1),('lamp',2),('eyes',3)]:
    click('#'+name)

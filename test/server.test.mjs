@@ -13,6 +13,7 @@ if(available){
   const url='http://127.0.0.1:'+server.address().port+'/'
   const post=(path,body,extra={})=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(body)})
   assert.equal((await fetch(url+'media/forge.mp4')).status,401)
+  assert.equal((await fetch(url+'media/title-theme.mp3')).status,401)
   assert.equal((await post('api/login',{code:'wrong'})).status,403)
   const login=await post('api/login',{code:'test-gate'})
   const cookie=login.headers.get('set-cookie').split(';')[0]
@@ -24,6 +25,12 @@ if(available){
   assert.equal((await post('api/branches',{reel:'0'.repeat(32)})).status,401)
   assert.deepEqual(await (await post('api/branches',{reel:'0'.repeat(32)},{cookie})).json(),{branches:[]})
   assert.equal((await fetch(url+'server.mjs',{headers:{cookie}})).status,404)
+  if(existsSync('dist/media/title-theme.mp3')){
+   const music=await fetch(url+'media/title-theme.mp3',{headers:{cookie,range:'bytes=12-43'}})
+   assert.equal(music.status,206)
+   assert.equal(music.headers.get('content-type'),'audio/mpeg')
+   assert.equal((await music.arrayBuffer()).byteLength,32)
+  }
   const r=await fetch(url+'media/forge.mp4',{headers:{cookie,range:'bytes=0-31'}})
   assert.equal(r.status,206);assert.equal((await r.arrayBuffer()).byteLength,32)
  })

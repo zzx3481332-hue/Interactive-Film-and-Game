@@ -68,11 +68,64 @@ function icon(id,name,title){
  b.innerHTML='<i data-lucide="'+name+'"></i>'
  window.lucide?.createIcons()
 }
-$('sound').onclick=()=>{
- movie.muted=take.muted=!movie.muted
- if(movie.muted)window.speechSynthesis?.cancel()
- icon('sound',movie.muted?'volume-x':'volume-2',movie.muted?'开启声音':'静音')
+const music=$('titleMusic')
+let fadeFrame,blocked=false
+movie.muted=take.muted=read('muted',false)===true
+function soundIcon(){
+ const quiet=movie.muted||blocked
+ icon('sound',quiet?'volume-x':'volume-2',quiet?'开启声音':'静音')
 }
+function pauseMusic(){
+ cancelAnimationFrame(fadeFrame)
+ music.pause()
+ music.volume=0
+ if(mode!=='title'&&music.currentTime)music.currentTime=0
+}
+function fadeMusic(target,ms){
+ cancelAnimationFrame(fadeFrame)
+ const from=music.volume,start=performance.now()
+ function tick(){
+  const t=Math.min(1,(performance.now()-start)/ms)
+  music.volume=t===1?target:from+(target-from)*t
+  if(t<1)fadeFrame=requestAnimationFrame(tick)
+  else if(!target)pauseMusic()
+ }
+ fadeFrame=requestAnimationFrame(tick)
+}
+function playMusic(){
+ if(mode!=='title'||movie.muted||document.hidden||!music.paused)return
+ blocked=false
+ soundIcon()
+ music.volume=.01
+ music.play().then(()=>{
+  if(mode==='title'&&!movie.muted&&!document.hidden&&!music.paused)fadeMusic(.45,750)
+ }).catch(error=>{
+  // An autoplay denial isn't a player preference. Leave the movie enabled.
+  if(error.name==='NotAllowedError'&&mode==='title'&&!movie.muted&&music.paused){
+   blocked=true
+   soundIcon()
+  }
+ })
+}
+$('sound').onclick=()=>{
+ if(blocked)return playMusic()
+ movie.muted=take.muted=!movie.muted
+ save('muted',movie.muted)
+ if(movie.muted){
+  pauseMusic()
+  window.speechSynthesis?.cancel()
+ }else playMusic()
+ soundIcon()
+}
+game.addEventListener('click',e=>{
+ if(blocked&&!e.target.closest('button'))playMusic()
+})
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)pauseMusic()
+ else playMusic()
+})
+addEventListener('pagehide',pauseMusic)
+addEventListener('pageshow',e=>{if(e.persisted)playMusic()})
 // In the installed player the host owns the window. The web edition uses
 // the browser fullscreen API and preserves its own exit affordance.
 const nativeWindow=installed&&window.chrome?.webview
@@ -700,6 +753,10 @@ function init(){
 function startGame(fresh=false){
  if(mode!=='title')return
  mode='loading'
+ blocked=false
+ soundIcon()
+ if(music.paused||!music.currentTime)pauseMusic()
+ else fadeMusic(0,500)
  $('startGame').disabled=$('fromStart').disabled=true
  if(fresh){
   resume=null
@@ -718,6 +775,7 @@ function startGame(fresh=false){
  else movie.addEventListener('loadedmetadata',ready,{once:true})
 }
 mode='title'
+soundIcon()
 $('depth').classList.add('on')
 if(resume){
  $('startGame').querySelector('span').textContent='继续游戏'
@@ -737,3 +795,4 @@ try{
   startGame(true)
  }
 }catch{}
+playMusic()
