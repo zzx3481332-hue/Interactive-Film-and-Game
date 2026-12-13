@@ -172,6 +172,48 @@ try:
   assert page.locator('#controls button:visible').count()==2
   assert page.is_visible('#rail'), 'restore the chapter and branch rail'
   assert page.locator('#rail [data-chapter]').all_text_contents()==['神殿盗灯','飞象追风','南迪踏云','断桥凝时','云海失重','金翼归城']
+  if '--skip-hold' in sys.argv:
+   assert not page.is_visible('#skipHold')
+   check('master.currentTime=34.8')
+   wait("game.dataset.mode==='held' && !master.seeking && master.readyState>=2")
+   assert check("master.paused && master.currentTime===35.375")
+   assert page.is_visible('#skipHold'), 'Skipping must be possible before playing any memory'
+   assert page.inner_text('#skipHold').strip()=='跳过凝时'
+   assert page.locator('#skipHold svg').count()==1 and page.locator('.spot:visible').count()==3
+   page.wait_for_timeout(350)
+   shot('skip-hold')
+   page.set_viewport_size(dict(width=390,height=844))
+   page.wait_for_timeout(300)
+   assert check("pauseMenu.getBoundingClientRect().right<=innerWidth && pauseMenu.getBoundingClientRect().bottom<controls.getBoundingClientRect().top")
+   shot('skip-hold-mobile')
+   click('#talk')
+   page.keyboard.type('A B')
+   assert page.input_value('#act')=='A B' and check('master.paused')
+   page.keyboard.press('Escape')
+   click('#skipHold')
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>35.4")
+   assert check("master.currentTime<36.8 && marks.hidden && take.paused && pauseMenu.hidden")
+   saved=check("JSON.parse(localStorage.getItem('cloudhold.v2.progress'))")
+   assert saved['stage']=='intro' and saved['touched'] and 35.375<=saved['time']<36.8
+   page.reload(wait_until='domcontentloaded')
+   click('#startGame')
+   # A seek reports the saved time before its first frame has been decoded.
+   wait("game.dataset.mode==='film' && !master.paused && !master.seeking && master.readyState>=2 && master.currentTime>"+str(saved['time']+.15))
+   page.set_viewport_size(dict(width=1440,height=810))
+   page.keyboard.press('Space')
+   assert page.is_visible('#resume') and not page.is_visible('#skipHold')
+   if not page.is_visible('#nodes'):click('#fold')
+   click('[data-chapter=fall]')
+   wait("game.dataset.mode==='held' && !master.seeking")
+   assert page.is_visible('#skipHold')
+   page.keyboard.press('Space')
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>35.4")
+   assert check('master.currentTime<36.8 && take.paused')
+   wait("game.dataset.mode==='rescue' && !master.seeking")
+   assert check("master.paused && master.currentTime===39.75") and page.is_visible('#idea')
+   assert not renders and not errors,errors
+   print('PASS Chrome: optional hold, click / Space, typing, resume, revisit, rescue at 39.75s, no render')
+   sys.exit(0)
   if '--slider' in sys.argv:
    click('[data-chapter=fall]')
    click('#hand')

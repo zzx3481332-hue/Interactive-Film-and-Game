@@ -27,6 +27,7 @@ function enter(value){
  mode=game.dataset.mode=value
  $('marks').hidden=$('pauseMenu').hidden=value!=='held'
  $('resume').hidden=value==='held'&&!touched
+ $('skipHold').hidden=value!=='held'||touched
  $('depth').classList.toggle('on',value==='held')
  $('ending').hidden=value!=='end'
  $('skipBroken').hidden=$('retry').hidden=$('notice').hidden=true
@@ -313,7 +314,12 @@ game.onpointerup=e=>{
  if(start&&start.id===e.pointerId&&start.mode===mode&&e.target===game&&
     Math.hypot(e.clientX-start.x,e.clientY-start.y)<=6)togglePlayback()
 }
-$('resume').onclick=()=>mode==='held'&&touched?continueFilm():togglePlayback()
+function resumeOrToggle(){
+ if(!$('prompt').hidden)return
+ if(mode==='held')continueFilm()
+ else togglePlayback()
+}
+$('skipHold').onclick=$('resume').onclick=resumeOrToggle
 $('snap').onclick=()=>{
  const frame=mode==='held'?movie:activeVideo()
  if(!frame?.paused||frame.readyState<2)return
@@ -334,9 +340,9 @@ $('snap').onclick=()=>{
 }
 addEventListener('keydown',e=>{
  if(e.isComposing||e.target.closest('form,button,dialog'))return
- if(e.code==='Space'&&activeVideo()){
+ if(e.code==='Space'&&(mode==='held'||activeVideo())){
   e.preventDefault()
-  if(!e.repeat)togglePlayback()
+  if(!e.repeat)resumeOrToggle()
   return
  }
  if(e.key==='Enter'&&!$('pauseMenu').hidden){
@@ -356,8 +362,10 @@ function schedule(){
  },3200)
 }
 function continueFilm(){
- clearTimeout(nextTimer)
+ // Both a skip and a completed memory release this hold, not the rescue cue.
+ if(mode==='held')touched=true
  enter('film')
+ rememberPosition()
  playMovie()
 }
 function freeze(){

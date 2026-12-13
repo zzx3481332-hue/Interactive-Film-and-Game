@@ -76,7 +76,10 @@ footer :is(button,input,form,.shelf){pointer-events:auto}
 #pauseMenu button{min-height:42px;padding:0 clamp(10px,1.4vw,20px);font-size:15px;border-radius:12px;white-space:nowrap}
 #pauseMenu button:hover,#pauseMenu button:focus-visible{background:#f9d4871f}
 #pauseMenu button:active{transform:scale(.96)}
-#resume{color:var(--gold)}
+#resume,#skipHold{color:var(--gold)}
+#skipHold{background:linear-gradient(110deg,#fac96922,#fac9690d)}
+#skipHold svg{transition:transform .2s ease}
+#skipHold:is(:hover,:focus-visible) svg{transform:translateX(2px)}
 #pauseMenu button svg{width:18px;height:18px}
 #prompt{margin:auto;display:flex;width:min(100%,520px);padding:5px;border-radius:15px;background:#071520f2;box-shadow:0 8px 32px #0004;animation:reveal .26s both}
 #prompt button{width:42px;height:42px}
