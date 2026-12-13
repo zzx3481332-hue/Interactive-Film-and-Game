@@ -1,18 +1,32 @@
 import {anchors} from './anchors.mjs'
 import {locate} from './cloud-targets.mjs'
 import {artifact} from './artifact.mjs'
-import {freeze,release,canPose,focusUV,project} from './depth.mjs'
-import {toggle} from './fx.mjs'
+import {freeze,release,canPose,focusUV,project,snapshot} from './depth.mjs'
+import {toggle,chime} from './fx.mjs'
 import {viewfinder} from './viewfinder.mjs'
-import {chapters,chapter,holdAt,cueAt,trial,stamps,titleFor} from './cloud-story.mjs'
+import * as cloud from './cloud-story.mjs'
+import {acts,at,options,decide,memory,ending,route,branchTitle,catchSpark} from './six-story.mjs'
 import {timeline,mergeJobs,playerKey} from './rail.mjs'
 
 const $=id=>document.getElementById(id),game=$('game'),film=$('movie')
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('cloud.v1.'+k))??d}catch{return d}}
-const save=(k,v)=>{try{localStorage.setItem('cloud.v1.'+k,JSON.stringify(v))}catch{notice('本机空间不足，记录可能无法保存。')}}
+const six=new URLSearchParams(location.search).get('film')==='six'||location.pathname.endsWith('/six/')
+const {holdAt,trial}=cloud
+const chapters=six?acts.map(a=>[a.key,a.title]):cloud.chapters
+const stamps=six?Object.fromEntries(acts.map(a=>[a.key,a.stop])):cloud.stamps
+const cueAt=six?route:cloud.cueAt,titleFor=six?branchTitle:cloud.titleFor
+const prefix=six?'lotus.v1.':'cloud.v1.'
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catch{return d}}
+const save=(k,v)=>{try{localStorage.setItem(prefix+k,JSON.stringify(v))}catch{notice('本机空间不足，记录可能无法保存。')}}
 let timer,mode='film',finale=false,held=false,info={},preview,epoch=0,recording
 let jobs=read('jobs',[]),history=read('history',[]),more=read('more',false),target='青年'
 const reel=playerKey(read,save)
+const act=()=>at(Math.min(film.currentTime,47.999))
+const current=()=>six?act().key:cloud.chapter(film.currentTime)
+const filmId=six?'lotus':'sanctuary'
+let path=read('path',[]),nextStop=0,sparks=0
+const pick=()=>path[acts.indexOf(act())]
+const clipTime=()=>Math.min(47.999,film.currentTime)
+const payload=()=>six?{film:filmId,time:clipTime(),target,memories:memory(path,act())}:{film:filmId,target}
 
 const finder=viewfinder({read,save,notice,back:()=>ui('actions'),proceed,captured:photo})
 const sets={
@@ -25,23 +39,26 @@ const sets={
 }
 const kinds={lamp:'item',hero:'role',wing:'role',bull:'role',bird:'role'}
 let marks=[],showArtifact,seen=read('seen',0)
-const unlocked=k=>!finale&&stamps[k]<=Math.max(film.currentTime,seen)+.02&&stamps[k]<=holdAt
+const unlocked=k=>!finale&&stamps[k]<=Math.max(film.currentTime,seen)+.02&&(six||stamps[k]<=holdAt)
 function collect(){
  const newItem=!read('lamp',false)
  save('lamp',true)
  $('itemTitle').textContent=(newItem?'获得 · ':'随身 · ')+'金色莲花灯'
  $('relic').showModal()
  $('keep').textContent=finale||mode==='ending'?'收好莲花灯':'借灯火预演'
+ if(six)$('keep').textContent='收好莲花灯'
  try{showArtifact??=artifact($('artifact'));showArtifact()}catch{$('artifact').hidden=true}
- $('keep').onclick=()=>{$('relic').close();if(!finale&&mode!=='ending')touch('莲花灯')}
+ $('keep').onclick=()=>{$('relic').close();if(!six&&!finale&&mode!=='ending')touch('莲花灯')}
 }
 $('bag').onclick=()=>{$('log').close();collect()}
 function targets(){
- marks=locate(sets[current()],anchors[Math.floor(film.currentTime*24+.0001)])
+ // The six authored markers refer to the selected frames only, never pin them to empty sky on a manual pause.
+ marks=six?(held?act().marks:[]):locate(sets[current()],anchors[Math.floor(film.currentTime*24+.0001)])
  $('points').replaceChildren()
  for(const [key,name,u,v] of marks){
   const b=button('',()=>{
    if(key==='lamp')return collect()
+   if(six){target=name;return choose(act().marks.findIndex(m=>m[0]===key)%2)}
    if(finale){notice(key==='bird'?'迦楼罗 · 传说中冲破云海的金翼神鸟。':'下方没有地面，只有云海。');return}
    touch(name)
   })
@@ -50,22 +67,60 @@ function targets(){
   b.append(document.createElement('em'),document.createElement('span'));b.lastChild.textContent=name
   $('points').append(b)
  }
+ if(six&&held&&current()==='bridge'&&sparks!==7){
+  for(const [i,[x,y]] of [[.29,.18],[.79,.36],[.62,.57]].entries()){
+   if(sparks&(1<<i))continue
+   const b=button('',()=>{
+    sparks=catchSpark(sparks,i);b.remove();chime('city')
+    if(sparks===7)choose(-1,{label:'合拢三点星火',reward:'sail',effect:'light',line:'三点星火穿过碎石，织成了风帆。坠入云海时可以张开它。'})
+   })
+   b.className='mote'
+   b.setAttribute('aria-label','收集星火 '+(i+1))
+   b.style.cssText='left:'+x*100+'%;top:'+y*100+'%;animation-delay:-'+i+'s'
+   $('points').append(b)
+  }
+ }
 }
 function caption(text){
  const line=$('line')
  line.replaceChildren()
- for(const term of text.split(/(迦楼罗|飞象|湿婆|南迪|青年|神殿|圣城|石桥|云海|断桥|莲花灯|灯芯|灯火|红巾)/)){
+ for(const term of text.split(/(迦楼罗|飞象|湿婆|南迪|青年|神殿|圣城|石桥|云海|断桥|莲花灯|灯芯|灯火|红巾|白羽|金翼|白翼)/)){
   if(!term)continue
   const span=document.createElement('span')
   if(/^(迦楼罗|飞象|湿婆|南迪|青年)$/.test(term))span.className='role'
   if(/^(神殿|圣城|石桥|云海|断桥)$/.test(term))span.className='place'
-  if(/^(莲花灯|灯芯|灯火|红巾)$/.test(term))span.className='item'
+  if(/^(莲花灯|灯芯|灯火|红巾|白羽|金翼|白翼)$/.test(term))span.className='item'
   span.textContent=term;line.append(span)
  }
 }
 const rail=timeline({read,save,steps:chapters,choose:review,create:studio,seek:jump,unlocked})
-const current=()=>chapter(film.currentTime)
-const payload=()=>({film:'sanctuary',target})
+function choose(index,free){
+ const a=act()
+ const prior=pick()
+ path=decide(path,a,index,free);save('path',path)
+ const entry=pick()
+ save('idea.'+a.key,free?.visual||entry.label+'。'+entry.line)
+ const show=()=>simulate({...entry,source:free?.source||a.title})
+ const gift=a.key==='chase'&&index===0?['feather','飞象白羽','只有在断桥外，白羽才会指出暗流的方向。凝时后，试试乘白羽滑翔。']:
+  entry.reward==='sail'?['wind','灯火风帆','三点星火在掌心连成一面透明的帆。坠入云海时张开它，金翼便能看见你。']:null
+ if(!gift||prior?.label===entry.label)return show()
+ $('giftName').innerHTML='<i data-lucide="'+gift[0]+'"></i>获得 · '+gift[1]
+ $('lore').textContent=gift[2]
+ window.lucide?.createIcons({root:$('gift')})
+ $('gift').addEventListener('close',show,{once:true})
+ $('gift').showModal()
+}
+function choices(active){
+ const box=$('decisions')
+ box.hidden=!active
+ if(!active)return
+ const a=act()
+ box.replaceChildren(...options(a,path).map(([label],i)=>{
+  const b=button(label,()=>choose(i))
+  b.setAttribute('aria-pressed',String(pick()?.index===i))
+  return b
+ }))
+}
 function notice(s){
  $('toast').textContent=s;$('toast').hidden=false
  clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3300)
@@ -82,17 +137,22 @@ async function api(path,body){
 }
 const whiteWing={id:'demo',kind:'video',from:'bridge',frame:{time:holdAt},title:'白翼回旋',label:'让飞象从断桥下方托住青年。',cue:'预演不会改写结局。',status:'ready',asset:'media/whitewing.mp4?v=rig1'}
 function updateRail(){
- const demo=seen>=holdAt&&!finale?[whiteWing]:[]
- if(mode==='actions')rail(current(),[...demo,...jobs],!finale)
+ const demo=!six&&seen>=holdAt&&!finale?[whiteWing]:[]
+ if(mode==='actions'||(six&&mode==='ending'))rail(current(),[...demo,...jobs],!finale&&mode==='actions')
 }
 function ui(next){
  mode=game.dataset.mode=next
  if(next!=='trial')$('change').textContent=''
  const active=next==='actions'
  $('actions').hidden=!active&&next!=='ending'
- $('rail').hidden=!active
+ $('rail').hidden=!active&&!(six&&next==='ending')
  $('points').hidden=!active
  if(active){seen=Math.max(seen,film.currentTime);save('seen',seen);targets()}
+ if(six){
+  choices(active)
+  if(active){save('resume',{time:clipTime(),held});game.dataset.shot=current()}
+  if(next==='write'){$('act').value=read('text.'+current(),'');draft()}
+ }
  $('pose').hidden=!canPose()||next==='ending'
  $('continue').hidden=!active
  $('again').hidden=next!=='ending'
@@ -105,6 +165,8 @@ function ui(next){
  $('transcript').hidden=next==='photo'
  $('hint').hidden=!active
  $('hint').textContent=held?'拖动查看 · 点选目标预演':'拖动画面调整视角'
+ if(six)$('hint').textContent='拖动看四周 · 选行动或按回车自由输入'
+ if(six&&held&&current()==='bridge'&&sparks!==7)$('hint').textContent='触碰三点浮动的星火，织出风帆 · 也可直接选择'
  $('continue').querySelector('span').textContent=held?'继续主线':'继续'
  $('continue').title=held?'结束预演，继续主线':'继续'
  finder(next==='photo',held?'继续主线':'继续')
@@ -113,6 +175,7 @@ function ui(next){
  if(next!=='write')recording?.abort()
 }
 function line(){
+ if(six)return caption(mode==='film'?act().voice:pick()?.line||act().question)
  caption(held?'莲花灯还亮着。趁这一刻，试着接住青年。':({
   theft:'他从神殿中，偷走了一盏不会熄灭的灯。',
   chase:'号角响了。飞象掠过神殿石柱，封住了去路。',
@@ -125,13 +188,21 @@ function pause(){
 }
 function proceed(){
  if(!['actions','photo','write'].includes(mode))return
- if(held){held=false;finale=true}
+ if(held){held=false;if(!six)finale=true}
+ if(six&&current()==='theft'&&!read('lamp',false)){
+  held=nextStop>0;collect();$('relic').addEventListener('close',proceed,{once:true});return
+ }
+ const uncover=six&&canPose()?dissolve(film):null
  ui('film');release();line()
+ uncover?.()
  film.play().catch(()=>{notice('请点画面继续播放。');pause()})
 }
 function clock(){
  if(mode!=='film')return
- if(!finale&&film.currentTime>=holdAt){
+ if(six){
+  const a=acts[nextStop]
+  if(a&&film.currentTime>=a.stop)return seekSix(a.stop,true)
+ }else if(!finale&&film.currentTime>=holdAt){
   held=true;film.pause()
   film.currentTime=holdAt
   ui('seeking')
@@ -148,33 +219,62 @@ function track(){
   for(const [i,[,,u,v]] of marks.entries()){
    let [x,y]=project(u,1-v)
    const el=$('points').children[i],edge=$('rail').getBoundingClientRect()
-   if(x<edge.right+52&&y<edge.bottom+18)y=edge.bottom+24
-   el.style.left=Math.min(innerWidth-43,Math.max(43,x))+'px'
-   el.style.top=Math.min(innerHeight*.72,Math.max(58,y))+'px'
+   if(x<edge.right+52&&y<edge.bottom+18){
+    if(six&&edge.right+110<innerWidth)x=edge.right+55
+    else y=edge.bottom+24
+   }
+   const margin=six?el.offsetWidth/2+6:43
+   el.style.left=Math.min(innerWidth-margin,Math.max(margin,x))+'px'
+   el.style.top=Math.min(six?$('bottom').offsetTop-26:innerHeight*.72,Math.max(58,y))+'px'
   }
  }
  requestAnimationFrame(track)
 }
 function restart(){
  held=finale=false;target='青年'
+ if(six){path=[];nextStop=0;save('path',path);save('resume',null)}
  ui('film');release();film.currentTime=0;line()
  film.play().catch(()=>pause())
 }
-film.onended=()=>{ui('ending');caption('迦楼罗驮着青年飞离圣城。莲花灯的火，仍在他手心。')}
+film.onended=()=>{if(six)save('resume',null);ui('ending');caption(six?ending(path):'迦楼罗驮着青年飞离圣城。莲花灯的火，仍在他手心。')}
 film.onerror=()=>notice('影片加载失败，请刷新页面。')
 film.ontimeupdate=clock
 function dissolve(source){
  if(!source?.videoWidth)return
- const still=document.createElement('canvas')
- still.width=source.videoWidth;still.height=source.videoHeight
- still.getContext('2d').drawImage(source,0,0)
+ let still
+ if(six&&source===film&&canPose()){
+  try{still=snapshot()}catch{}
+ }
+ if(!still){
+  still=document.createElement('canvas')
+  still.width=source.videoWidth;still.height=source.videoHeight
+  still.getContext('2d').drawImage(source,0,0)
+ }
  still.className='veil';$('stage').append(still)
  return ()=>{
-  const duration=matchMedia('(prefers-reduced-motion:reduce)').matches?1:520
+  const duration=matchMedia('(prefers-reduced-motion:reduce)').matches?1:mode==='film'?260:520
   still.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-out'}).finished.then(()=>still.remove())
  }
 }
+function seekSix(time,isStop,fade=false){
+ sparks=0
+ const done=fade?dissolve(film):null
+ ui('seeking');film.pause();release()
+ held=isStop
+ const index=acts.indexOf(at(time))
+ nextStop=index+Number(isStop||time>=acts[index].stop)
+ const arrive=()=>{
+  freeze(film);ui('actions');line();done?.()
+ }
+ if(film.readyState>=2&&film.currentTime===time)return arrive()
+ film.addEventListener('seeked',arrive,{once:true})
+ film.currentTime=time
+}
 function jump(key){
+ if(six){
+  if(unlocked(key)&&['actions','ending'].includes(mode))seekSix(stamps[key],true,true)
+  return
+ }
  if(!unlocked(key)||mode!=='actions')return
  const done=dissolve(film)
  ui('seeking');release()
@@ -190,6 +290,7 @@ function playTrial(src){
  v.playsInline=true;v.muted=true;v.id='trialFilm'
  v.src=src
  v.onended=restore
+ v.onerror=()=>{if(preview===v){restore();notice('支线读取失败，已回到原画面。')}}
  v.onplaying=()=>{v.classList.add('playing');$('line').textContent=''}
  $('stage').append(v)
  v.play().catch(()=>{if(preview===v){restore();notice('这条支线暂时无法播放。')}})
@@ -200,7 +301,9 @@ function restore(){
  preview?.pause();preview?.remove();preview=null
  $('stage').getAnimations().forEach(a=>a.cancel())
  target='青年';game.dataset.weather='clear';game.dataset.flow='normal'
- release();freeze(film);ui('actions');line();done?.()
+ if(!six){release();freeze(film)}
+ if(six&&film.ended){ui('ending');caption(ending(path));done?.();return}
+ ui('actions');line();done?.()
 }
 function remember(entry){
  history.unshift({...entry,at:Date.now(),from:current(),time:film.currentTime})
@@ -213,7 +316,7 @@ function simulate(entry,replay=false){
  caption(entry.line)
  $('change').textContent=entry.source
  game.dataset.weather=entry.effect==='light'?'dawn':entry.effect==='wing'?'snow':'clear'
- if(entry.effect==='wing'&&held){playTrial(whiteWing.asset);return}
+ if(!six&&entry.effect==='wing'&&held){playTrial(whiteWing.asset);return}
  game.dataset.flow=entry.effect==='stone'?'reverse':'storm'
  const drift={wing:'scale(1.17) translateY(5%)',light:'scale(1.21) translate(-7%,4%)',stone:'scale(1.24) translate(8%,-4%)',wind:'scale(1.14) rotate(-3deg)'}[entry.effect]
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -227,6 +330,7 @@ function touch(name,photo=false){
 }
 function photo(){
  if(mode!=='photo'||finale)return
+ if(six){remember({label:'留影 · '+act().title,line:act().voice,effect:'light'});return}
  const [x,y]=focusUV()
  const nearest=[...marks].sort((a,b)=>Math.hypot(x-a[2],y-a[3])-Math.hypot(x-b[2],y-b[3]))[0]
  touch(nearest[1],true)
@@ -235,7 +339,7 @@ $('returnTrial').onclick=restore
 $('act').placeholder='你想怎样接住他？'
 $('act').value=read('text','')
 function draft(){
- save('text',$('act').value)
+ save(six?'text.'+current():'text',$('act').value)
  $('send').disabled=!$('act').value.trim()
 }
 $('act').oninput=draft;draft()
@@ -248,10 +352,18 @@ $('prompt').onsubmit=async e=>{
  let data,source
  try{
   data=await api('story',{state:payload(),text:label})
-  source='AI 预演'
- }catch{data=trial(label);source='本地预演'}
+  source=six?'灯中回声':'AI 预演'
+ }catch{
+  data=trial(label);source='本地预演'
+  if(six){
+   const moves=options(act(),path)
+   const [,effect,line]=moves.find(m=>m[1]===data.effect)||moves[1]
+   data={effect,line,visual:label}
+  }
+ }
  if(token!==epoch)return
  $('act').value='';draft()
+ if(six)return choose(-1,{...data,label,source})
  if(data.visual){save('idea.'+current(),data.visual)}
  simulate({label,source,...data})
 }
@@ -272,6 +384,11 @@ function log(){
  $('bag').hidden=!read('lamp',false)
  $('events').replaceChildren()
  $('goal').textContent='每次预演都回到起点，只有继续主线才会让时间流逝。'
+ if(six){
+  $('goal').textContent='同一幕以最后的选择为准。回溯改选会重算后续，保留旧记录与支线。'
+  const here=acts.indexOf(act())
+  $('memory').textContent=[here>=1&&path[1]?.index===0?'飞象白羽':'',here>=3&&path[3]?.reward==='sail'?'灯火风帆':''].filter(Boolean).join(' · ')
+ }
  $('source').textContent=history.length+' 次预演 · '+jobs.length+' 条视频支线'
  for(const h of history){
   const b=button(h.label,()=>{$('log').close();simulate(h,true)})
@@ -282,7 +399,7 @@ function log(){
 }
 $('clearDrafts').onclick=()=>{
  $('act').value='';draft()
- for(const [id] of chapters){save('draft.'+id,null);save('idea.'+id,null)}
+ for(const [id] of chapters){save('draft.'+id,null);save('idea.'+id,null);if(six)save('text.'+id,null)}
  $('log').close();notice('已清空草稿，试演记录保留。')
 }
 $('reset').onclick=()=>{$('log').close();restart()}
@@ -292,7 +409,7 @@ $('journal').onclick=log
 function review(job){
  $('make').close()
  const ready=job.status==='ready'
- $('follow').hidden=finale
+ $('follow').hidden=finale||mode==='ending'
  $('thread').querySelector('h2').textContent=job.title||titleFor(job.from,job.label)
  $('branchAt').textContent=(chapters.find(x=>x[0]===job.from)?.[1]||'支线')+' · '+Number(job.frame?.time||0).toFixed(2)+' 秒'
  $('branchLabel').textContent=job.label
@@ -317,9 +434,9 @@ function sync(){
  $('createVid').disabled=submitting||!info.video||!value.trim()
 }
 function studio(){
- original=read('idea.'+current(),held?'让白羽飞象翻身接住青年，灯芯迎风摇晃。':$('line').textContent)
+ original=read('idea.'+current(),six?act().voice:held?'让白羽飞象翻身接住青年，灯芯迎风摇晃。':$('line').textContent)
  $('scene').value=read('draft.'+current(),original)
- $('guide').textContent='支线收尾 · '+cueAt(film.currentTime).cue
+ $('guide').textContent='支线收尾 · '+cueAt(six?clipTime():film.currentTime).cue
  $('cost').textContent=info.video?'视频按使用额度计费，确认后提交。':'当前未连接视频生成服务。'
  sync();$('make').showModal()
 }
@@ -337,7 +454,7 @@ $('yes').onclick=async()=>{
  if(submitting)return
  $('confirm').close();submitting=true;sync()
  try{
-  const frame={src:'media/sanctuary.mp4',time:+film.currentTime.toFixed(3)}
+  const frame={src:'media/'+filmId+'.mp4',time:six?clipTime():+film.currentTime.toFixed(3)}
   const job=await api('render',{kind:'video',confirm:true,state:payload(),frame,prompt:$('scene').value.trim(),reel})
   merge([job]);$('make').close();notice('支线已记录，点左侧箭头查看。')
  }catch(e){$('cost').textContent=e.message+'，请核实状态，勿重复提交。'}
@@ -355,12 +472,12 @@ function merge(rows){
 async function refresh(){
  try{
   const {branches}=await api('branches',{reel})
-  merge(branches.filter(j=>j.film==='sanctuary'))
+  merge(branches.filter(j=>j.film===filmId))
  }catch{notice('支线暂时未同步，已保留本机记录。')}
 }
 merge([])
 refresh();setInterval(()=>{if(jobs.some(j=>j.status==='pending'))refresh()},6500)
-api('info').then(x=>{info=x;sync()}).catch(()=>notice('模型暂不可用，可先体验本地预演。'))
+api('info').then(x=>{info=x;sync()}).catch(()=>notice('连接中断，可先体验本地预演。'))
 for(const dialog of document.querySelectorAll('dialog')){
  const b=button('',()=>dialog.close())
  b.innerHTML='<i data-lucide="x"></i>';b.className='close';b.setAttribute('aria-label','关闭');dialog.append(b)
@@ -377,6 +494,7 @@ $('more').onclick=()=>{more=!more;save('more',more);ui('actions')}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>notice('此浏览器不支持全屏。'))
 $('sound').onclick=()=>{
  const enabled=toggle('city')
+ if(six)film.muted=!enabled
  $('sound').innerHTML='<i data-lucide="'+(enabled?'volume-2':'volume-x')+'"></i>'
  $('sound').title=enabled?'关闭音效':'开启音效';$('sound').setAttribute('aria-label',$('sound').title)
  window.lucide?.createIcons()
@@ -411,6 +529,17 @@ $('compose').querySelector('span').textContent='干预'
 $('studio').title='拍摄支线'
 $('studio').setAttribute('aria-label','拍摄支线')
 window.lucide?.createIcons()
-film.src='media/sanctuary.mp4?v=rig1'
+if(six){
+ game.dataset.edition='six'
+ $('act').placeholder='告诉莲花灯，你想做什么…'
+ $('compose').querySelector('span').textContent='说话'
+ $('studio').firstElementChild.replaceWith($('library').querySelector('img').cloneNode())
+ $('log').querySelector('h3').textContent='走过的路'
+}
+film.src=six?'media/lotus.mp4?v=six1':'media/sanctuary.mp4?v=rig1'
 ui('film');line();track()
-film.play().catch(()=>{if(mode==='film')notice('点画面开始放映。')})
+const resume=six&&read('resume',null)
+if(resume&&at(resume.time)){
+ ui('seeking')
+ film.addEventListener('loadedmetadata',()=>seekSix(resume.time,!!resume.held),{once:true})
+}else film.play().catch(()=>{if(mode==='film')notice('点画面开始放映。')})

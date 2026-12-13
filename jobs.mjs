@@ -45,16 +45,17 @@ async function poll(j){
  else setTimeout(()=>poll(j),9000).unref()
 }
 function sourceFile({src,time}){
- if(!Number.isFinite(time)||time<0||time>30)throw Error('invalid_frame')
+ if(!Number.isFinite(time)||time<0||(src==='media/lotus.mp4'?time>=48:time>30))throw Error('invalid_frame')
  let file
- if(/^media\/(sanctuary|forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
+ if(/^media\/(lotus|sanctuary|forge|leap|glide|soar|forest|city|ride|answer|face|paper)\.mp4$/.test(src))file='dist/'+src
  else if(/^art\/[0-9a-f]{32}\.mp4$/.test(src))file=path.join(data,src.slice(4))
  if(!file||!fs.existsSync(file))throw Error('invalid_frame')
  return file
 }
 export async function sourceFrame(frame){
  const file=sourceFile(frame)
- const {stdout}=await promisify(execFile)('ffmpeg',['-v','error','-threads','2','-ss',String(Math.max(0,frame.time-1/24-.002)),'-i',file,'-frames:v','1','-q:v','2','-c:v','mjpeg','-f','image2pipe','pipe:1'],{encoding:'buffer',maxBuffer:3000000,timeout:12000,windowsHide:true})
+ const time=frame.src==='media/lotus.mp4'?Math.floor(frame.time*24)/24:frame.time-1/24-.002
+ const {stdout}=await promisify(execFile)('ffmpeg',['-v','error','-threads','2','-ss',String(Math.max(0,time)),'-i',file,'-frames:v','1','-q:v','2','-c:v','mjpeg','-f','image2pipe','pipe:1'],{encoding:'buffer',maxBuffer:3000000,timeout:12000,windowsHide:true})
  if(stdout.length<1000)throw Error('empty_frame')
  return 'data:image/jpeg;base64,'+stdout.toString('base64')
 }

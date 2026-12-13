@@ -4,6 +4,7 @@ import path from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash,timingSafeEqual} from 'node:crypto'
 import {cueAt,holdAt,titleFor} from './dist/cloud-story.mjs'
+import {at,route as lotusRoute,branchTitle} from './dist/six-story.mjs'
 import {routeFor} from './dist/threads.mjs'
 import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
@@ -24,6 +25,12 @@ function sendFile(req,res,f){
  fs.createReadStream(f,{start,end}).on('error',()=>res.destroy()).pipe(res)
 }
 function stateOf(s){
+ if(s?.film==='lotus'){
+  const a=at(s.time)
+  if(!a)return
+  const memories=Array.isArray(s.memories)?s.memories.slice(-8).map(m=>clean(m,100)):[]
+  return {film:'lotus',time:s.time,act:a.title,cue:a.cue,memories,target:clean(s.target,32)}
+ }
  if(s?.film==='sanctuary')return {film:s.film,target:clean(s.target,32)}
  if(!s||!Object.hasOwn(places,s.place)||!Array.isArray(s.history)||!Array.isArray(s.memories))return
  const out=start()
@@ -84,11 +91,13 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
      if(!process.env[kind==='image'?'STORY_KEY':'VIDEO_KEY'])return json(503,{})
      if(kind==='video'){
       if(body.reel!==undefined&&!reel)return json(400,{})
-      if(s.film&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
-      const route=s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
+      const six=s.film==='lotus'
+      if(six?(!reel||body.frame?.src!=='media/lotus.mp4'||body.frame.time!==s.time):body.frame?.src==='media/lotus.mp4')return json(400,{})
+      if(s.film==='sanctuary'&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
+      const route=six?{film:'lotus',...lotusRoute(s.time)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
       const job=begin(kind,(s.film?cloudPrompt:videoDirection)(label,route),body.frame)
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
-      if(s.film)entry.title=titleFor(route.from,label)
+      if(s.film)entry.title=(six?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)
       return json(202,entry)
      }
@@ -113,5 +122,6 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
  if(process.env.NODE_ENV==='production'&&!process.env.ACCESS)throw Error('Missing private gate')
  initJobs()
- createService().listen(19571,'127.0.0.1',()=>console.log('Boundary listening 127.0.0.1:19571'))
+ const port=Number(process.env.FILM_PORT||19571)
+ createService().listen(port,'127.0.0.1',()=>console.log('Boundary listening 127.0.0.1:'+port))
 }

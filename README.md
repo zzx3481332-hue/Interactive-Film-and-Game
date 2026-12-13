@@ -1,5 +1,13 @@
 # 云海圣城 · 开放互动影游
 
+## 六幕写实试玩 · 灯火归途
+
+基线 `51d4e81`，制作分支 `film/ue5-sanctuary`。拉取该分支后，在仓库根目录运行 `node server.mjs`，打开 [本地六幕试玩](http://127.0.0.1:19571/?film=six)。Node.js 22+，主线和本地互动无需密钥。不要双击 HTML。分支名描述工程方向，**这条写实影片走视频接口制作，并非 UE5 人物渲染**。
+
+直接观看 [48 秒主片](dist/media/lotus.mp4) 不含按钮；进入网页才有六次凝时、道具、星火收集、回溯、自由对话与视频支线。默认静音，第一幕右下“…”可打开声音。详细见 [六幕分镜、互动规则、制作流程、部署及接口](docs/lotus.md)。
+
+## 原版入口与 UE5 工程
+
 **[UE5.6 电影版制作分支](ue5/README.md)**：服务器计算动作与镜头，本机 RTX 渲染和编码。仓库的网页默认影片仍是上一版，当前未包含通过验收的 UE5 成片。
 
 默认作品是**新游戏《云海圣城》**，原《越界》可通过 `?film=boundary` 单独进入。二者共用播放器基础设施、三维取景、支线归档和服务端，剧情与本机进度隔离。
@@ -31,7 +39,7 @@
 准备 Node.js 22 或更高版本。仓库内已有两部作品的影片和前端依赖，无需 npm install、模型密钥或额外下载游戏引擎。
 
 ```sh
-git clone https://github.com/zzx3481332-hue/Interactive-Film-and-Game.git
+git clone -b film/ue5-sanctuary https://github.com/zzx3481332-hue/Interactive-Film-and-Game.git
 cd Interactive-Film-and-Game
 node server.mjs
 ```

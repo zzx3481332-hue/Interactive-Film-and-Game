@@ -171,6 +171,10 @@ summary img{vertical-align:middle;margin:0 8px}
 #artifact:active{cursor:grabbing}
 #relic{width:min(398px,92vw);background:#121d21}
 #relic h2{font-size:18px}
+#gift{width:min(360px,92vw);background:radial-gradient(ellipse at 0 0,#32464b,#101b23)}
+#giftName{display:flex;align-items:center;gap:10px;color:var(--gold);font-size:18px}
+#gift form{text-align:right}
+#acceptGift{border:1px solid #fbd59366;border-radius:12px}
 #relic .makeBtns{margin-bottom:0}
 #keep,#yes{border-color:#d7b17191;background:#77521e33}
 #trialFilm{opacity:0;transition:opacity .45s}
@@ -192,4 +196,50 @@ summary img{vertical-align:middle;margin:0 8px}
  #game[data-film=cloud] #bottom{gap:1px}
  #game[data-film=cloud] #hint{display:none}
  #game[data-film=cloud] #line{font-size:13px}
+}
+/* 莲灯：影片是底图。仅在凝时时唤起轨道与行动。 */
+#game[data-edition=six] #bottom{bottom:max(3.5dvh,env(safe-area-inset-bottom));gap:8px}
+#game[data-edition=six] #stage:after{background:linear-gradient(transparent 68%,#080e188c)}
+#game[data-edition=six]:not([data-mode=film]) #stage:after{background:linear-gradient(transparent 52%,#07111bf2)}
+#game[data-edition=six] #rail{background:linear-gradient(125deg,#091a25ee,#11242bc9);border-color:#ffdfa74a;box-shadow:0 6px 28px #121a221e}
+#game[data-edition=six] #railToggle{color:#fff0ce}
+#game[data-edition=six] #progress{font-variant-numeric:tabular-nums}
+#game[data-edition=six] .stop:after{border-radius:50% 50% 4px;transition:background .45s}
+#game[data-edition=six] .stop[aria-current]:after{box-shadow:0 0 9px #ffc272a6}
+#game[data-edition=six] .point{padding:0 13px;min-height:44px;background:#071721b3;border:1px solid #fff1;border-radius:24px}
+#game[data-edition=six] .point:hover{background:#10222eec;border-color:currentColor}
+#game[data-edition=six] .point em{box-shadow:0 0 12px currentColor}
+#game[data-edition=six] #actions button{min-width:44px}
+#game[data-edition=six] #actions{gap:6px}
+#game[data-edition=six] #line{line-height:1.55;font-size:clamp(15px,1.22vw,20px);text-wrap:balance}
+#game[data-edition=six] #hint{color:#d4dfdf;font-size:12px}
+#decisions{display:flex;pointer-events:auto;gap:10px;max-width:100%}
+#decisions button{min-height:44px;padding:0 20px;border:1px solid #ffe5b069;border-radius:26px;font-size:14px;color:#fff4d9;background:linear-gradient(110deg,#11202ee6,#102736b5);animation:dockIn .45s var(--ease) both}
+#decisions button+button{animation-delay:.06s}
+#decisions button:before{content:'';width:6px;height:6px;transform:rotate(45deg);border:1px solid var(--gold);transition:box-shadow .25s}
+#decisions button:is(:hover,[aria-pressed=true]){border-color:#ffd38b;background:#49361fde}
+#decisions button:is(:hover,[aria-pressed=true]):before{background:var(--gold);box-shadow:0 0 12px var(--gold)}
+.mote{position:absolute;pointer-events:auto;animation:floatMote 4s ease-in-out infinite;translate:-50% -50%;border-radius:50%;background:radial-gradient(#fffbd9 3px,#ffaf43b3 7px,transparent 21px)}
+.mote:before,.mote:after{content:'';position:absolute;inset:4px 21px;background:#fff6b6;box-shadow:0 0 6px #fff1ab;border-radius:70%}
+.mote:after{rotate:90deg}
+.mote:hover{background:#ffc9647d;box-shadow:0 0 25px #ffdd79}
+@keyframes floatMote{0%,100%{transform:translate(8px,-7px) rotate(0)}50%{transform:translate(-10px,16px) rotate(60deg)}}
+#game[data-edition=six] #prompt{background:#0b1923dd;border:1px solid #eac893a3;border-radius:25px;width:min(560px,94vw)}
+#game[data-edition=six] #prompt:focus-within{border-color:var(--gold)}
+#game[data-edition=six] #send{border-radius:50%;margin-right:2px;min-width:40px;min-height:40px;color:#0e1822;background:var(--gold)}
+@media(max-width:680px){
+ #decisions{gap:6px}
+ #decisions button{font-size:13px;padding:0 11px;gap:6px}
+ #game[data-edition=six] #line{max-width:92vw}
+ #game[data-edition=six] #actions{gap:0}
+ #game[data-edition=six] #rail .stop button{min-height:44px}
+ #game[data-edition=six] .point{font-size:12px;padding:0 8px}
+}
+@media(max-height:540px){
+ #game[data-edition=six] #bottom{bottom:3px;gap:1px}
+ #game[data-edition=six] #line{font-size:13px}
+}
+@media(max-width:370px){
+ #game[data-edition=six] #actions button{padding:0 4px}
+ #game[data-edition=six] #continue span{display:none}
 }

@@ -1,0 +1,26 @@
+[Unit]
+Description=Lotus private six-act preview
+After=network-online.target
+[Service]
+WorkingDirectory=/opt/boundary-film/lotus
+ExecStart=/usr/bin/env FILM_PORT=19572 FILM_DATA=/opt/boundary-film/lotus-data /usr/bin/node server.mjs
+User=boundaryfilm
+Group=boundaryfilm
+EnvironmentFile=/opt/boundary-film/config/server.env
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=4
+MemoryMax=396M
+CPUQuota=85%
+TasksMax=48
+UMask=0077
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/boundary-film/lotus-data
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+[Install]
+WantedBy=multi-user.target

@@ -12,6 +12,7 @@
 <section id="points" aria-label="场景线索" hidden></section>
 <section id="bottom">
  <div id="transcript" aria-live="polite"><div id="ending"></div><div id="line"></div><div id="change"></div></div>
+ <div id="decisions" role="group" aria-label="当下的选择" hidden></div>
  <div id="hint" hidden>轻触画面互动 · 回车对话</div>
  <nav id="actions" aria-label="互动" hidden>
   <button id="continue" hidden title="继续飞行"><i data-lucide="play"></i><span>继续飞行</span></button>
@@ -61,6 +62,10 @@
 <p id="guide"></p><p id="cost">消耗生成额度，确认后才提交。图片通道尚未验证出图，结果不明请勿重复提交。</p>
 <div id="jobs"></div><details open id="library"><summary><img width="20" height="20" src="media/reel.svg" alt="">重看镜头</summary><div class="makeBtns"><button id="sampleImage" hidden>查看剧照</button><button id="sampleVideo" hidden><img width="22" height="22" src="media/reel.svg" alt="">纸鹤引路</button></div>
 <button id="portrait" class="plain">陆川 · 耳机那头</button></details></dialog>
+<dialog id="gift" aria-labelledby="giftName">
+ <h2 id="giftName"></h2><p id="lore"></p>
+ <form method="dialog"><button id="acceptGift" class="gold">收进红巾</button></form>
+</dialog>
 <dialog id="relic" aria-labelledby="itemTitle">
 <h2 id="itemTitle">获得 · 金色莲花灯</h2>
 <canvas id="artifact" aria-label="拖动旋转莲花灯"></canvas>
