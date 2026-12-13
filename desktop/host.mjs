@@ -1,0 +1,90 @@
+import http from 'node:http'
+import https from 'node:https'
+import fs from 'node:fs'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {spawn} from 'node:child_process'
+
+const service='https://47.109.153.5/boundary/six/'
+const files=new Set(['hold.mjs','hold-effects.mjs','hold-story.mjs','hold.css','world.mjs','fx.mjs','rail.mjs','lucide.min.js',
+ 'media/cloudhold.mp4','media/touch1.mp4','media/touch2.mp4','media/touch3.mp4','media/reel.svg'])
+const type={html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',mp4:'video/mp4'}
+const host='127.0.0.1',port=19586
+function relay(req,res,route,key){
+ const headers={Authorization:'Bearer '+key}
+ if(req.method==='POST')headers['Content-Type']='application/json'
+ if(req.headers.range)headers.Range=req.headers.range
+ const upstream=https.request(service+route,{method:req.method,headers,signal:AbortSignal.timeout(route==='api/story'?34000:45000)},r=>{
+  for(const name of ['content-type','content-range','content-length','accept-ranges']){
+   if(r.headers[name])res.setHeader(name,r.headers[name])
+  }
+  res.writeHead(r.statusCode)
+  r.on('error',()=>res.destroy()).pipe(res)
+ })
+ upstream.on('error',()=>{
+  if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json'}).end('{"error":"offline"}')
+  else res.destroy()
+ })
+ res.on('close',()=>upstream.destroy())
+ req.pipe(upstream)
+}
+export function createPlayer({root,key,activity=()=>{}}){
+ const page=fs.readFileSync(path.join(root,'hold.html'),'utf8').replace('<html ','<html data-desktop ')
+ return http.createServer((req,res)=>{
+  const address=host+':'+req.socket.localPort
+  const origin='http://'+address
+  const reject=n=>res.writeHead(n).end()
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
+  if(req.headers.host!==address||req.headers['sec-fetch-site']==='cross-site')return reject(403)
+  const route=req.url.slice(1).split('?')[0]
+  if(req.method==='POST'){
+   if(req.headers.origin!==origin||!req.headers['content-type']?.startsWith('application/json'))return reject(403)
+   if(!['api/branches','api/story','api/render'].includes(route))return reject(404)
+   if(!(Number(req.headers['content-length'])<=18000))return reject(413)
+   return relay(req,res,route,key)
+  }
+  if(!['GET','HEAD'].includes(req.method))return reject(405)
+  if(/^art\/[a-f0-9]{32}\.mp4$/.test(route))return relay(req,res,route,key)
+  if(route==='alive'){activity();return res.writeHead(204,{'X-CloudHold':'1'}).end()}
+  if(route===''){activity();return res.writeHead(200,{'Content-Type':type.html}).end(page)}
+  if(!files.has(route))return reject(404)
+  const file=path.join(root,route)
+  const size=fs.statSync(file,{throwIfNoEntry:false})?.size
+  if(!size)return reject(404)
+  const m=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'')
+  const start=m?Number(m[1]):0,end=m?.[2]?Math.min(size-1,Number(m[2])):size-1
+  if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+size}).end()
+  if(m)res.setHeader('Content-Range','bytes '+start+'-'+end+'/'+size)
+  res.writeHead(m?206:200,{'Content-Type':type[route.split('.').pop()],'Content-Length':end-start+1,'Accept-Ranges':'bytes'})
+  if(req.method==='HEAD')return res.end()
+  const stream=fs.createReadStream(file,{start,end})
+  res.on('close',()=>stream.destroy())
+  stream.on('error',()=>res.destroy()).pipe(res)
+ })
+}
+
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ const home=path.dirname(process.argv[1])
+ const key=fs.readFileSync(path.join(home,'access.key'),'utf8').trim()
+ if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid game pass')
+ const url='http://'+host+':'+port+'/'
+ const launch=()=>{
+  if(process.argv.includes('--test'))return
+  const roots=[process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA].filter(Boolean)
+  const browser=['Google/Chrome/Application/chrome.exe','Microsoft/Edge/Application/msedge.exe']
+   .flatMap(f=>roots.map(r=>path.join(r,f))).find(f=>fs.existsSync(f))
+  const child=spawn(browser||'explorer.exe',[browser?'--app='+url:url],{detached:true,stdio:'ignore',windowsHide:!browser})
+  child.unref()
+ }
+ let last=Date.now()
+ const server=createPlayer({root:home,key,activity:()=>{last=Date.now()}})
+ server.on('error',async err=>{
+  if(err.code!=='EADDRINUSE')throw err
+  const r=await fetch(url+'alive',{redirect:'error',signal:AbortSignal.timeout(2500)})
+  if(r.headers.get('X-CloudHold')==='1')launch()
+ })
+ server.listen(port,host,launch)
+ setInterval(()=>{if(Date.now()-last>180000)server.close()},30000).unref()
+}

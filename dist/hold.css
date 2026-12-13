@@ -13,9 +13,11 @@ input::placeholder,textarea::placeholder{color:#a1b1bc}
 #game,#stage,#marks,#air,#depth,#lids,video{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #game{position:fixed;overflow:hidden;user-select:none;pointer-events:auto}
 #stage{inset:50% auto auto 50%;transform:translate(-50%,-50%)}
-#take{opacity:0}
-#take{transition:opacity .18s ease-out}
-#take.playing{opacity:1}
+#take,#standby{opacity:0;transition:opacity .18s ease-out}
+#take.playing,#standby.playing{opacity:1}
+#take{z-index:1}
+#marks{z-index:2}
+#clips [aria-current=true]{color:var(--gold);background:#ad782730}
 #depth{transition:opacity .4s;opacity:0;background:linear-gradient(0deg,#03101ce8,transparent 28%)}
 #depth.on{opacity:1}
 #air{opacity:0;transition:opacity .25s}
@@ -24,7 +26,7 @@ input::placeholder,textarea::placeholder{color:#a1b1bc}
 #controls button,#retry{border-radius:30px;height:42px;background:#06121dc9;color:var(--ivory)}
 #controls button{width:42px}
 #controls button:hover,#retry:hover{background:#08101b;color:var(--gold);transform:translateY(-2px)}
-[data-mode=blink] :is(#controls,#rail){display:none}
+[data-mode=blink] :is(#controls,#rail),[data-mode=branch]:has(#lids:not([hidden])) :is(#controls,#rail){display:none}
 #rail{position:absolute;top:max(3.5vh,env(safe-area-inset-top));left:max(2.5vw,env(safe-area-inset-left));font:15px/1.4 "Microsoft YaHei",sans-serif;text-shadow:var(--shade);isolation:isolate;pointer-events:none}
 #rail:before{content:"";position:absolute;z-index:-1;inset:-6vh -55px -42px -6vw;background:radial-gradient(ellipse at 34% 38%,#03111da8,transparent 74%)}
 #rail button{pointer-events:auto;text-shadow:inherit;letter-spacing:.05em;white-space:nowrap}

@@ -1,0 +1,89 @@
+Unicode true
+RequestExecutionLevel user
+!include "MUI2.nsh"
+!define APP "云海圣城"
+!define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudSanctuary"
+Name "${APP}"
+OutFile "..\artifacts\CloudSanctuary-Setup.exe"
+InstallDir "$LOCALAPPDATA\CloudSanctuary"
+SetCompressor /FINAL zlib
+BrandingText "云海圣城  ·  互动电影"
+!define MUI_WELCOMEPAGE_TITLE "云海圣城 · 断桥"
+!define MUI_WELCOMEPAGE_TEXT "安装六幕主片与三个互动片段。主片可离线观看，旁白与支线生成需要联网。$\r$\n$\r$\n同一安装包共享 20 次在线旁白和 6 次视频提交，重新安装不恢复次数。生成视频前会再次确认计费。请先退出正在运行的旧版本。"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\CloudSanctuary.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "进入云海圣城"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Section
+ SetOutPath "$INSTDIR"
+ File "..\artifacts\CloudSanctuary.exe"
+ File "..\artifacts\access.key"
+ File "..\artifacts\node.LICENSE.txt"
+ File /oname=runtime.exe "${NODE}"
+ File "host.mjs"
+ File "使用说明.txt"
+ File "..\dist\hold.html"
+ File "..\dist\hold.css"
+ File "..\dist\hold.mjs"
+ File "..\dist\hold-story.mjs"
+ File "..\dist\hold-effects.mjs"
+ File "..\dist\rail.mjs"
+ File "..\dist\world.mjs"
+ File "..\dist\fx.mjs"
+ File "..\dist\lucide.min.js"
+ File "..\dist\lucide.LICENSE.txt"
+ SetOutPath "$INSTDIR\media"
+ SetCompress off
+ File "..\dist\media\cloudhold.mp4"
+ File "..\dist\media\touch1.mp4"
+ File "..\dist\media\touch2.mp4"
+ File "..\dist\media\touch3.mp4"
+ File "..\dist\media\reel.svg"
+ SetCompress auto
+ SetOutPath "$INSTDIR"
+ WriteUninstaller "$INSTDIR\Uninstall.exe"
+ IfSilent done
+ CreateShortCut "$DESKTOP\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe"
+ CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe"
+ WriteRegStr HKCU "${UNINST}" "DisplayName" "${APP}"
+ WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.0.0"
+ WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+ done:
+SectionEnd
+
+Section "Uninstall"
+ IfSilent files
+ Delete "$DESKTOP\云海圣城.lnk"
+ Delete "$SMPROGRAMS\云海圣城.lnk"
+ DeleteRegKey HKCU "${UNINST}"
+ files:
+ Delete "$INSTDIR\CloudSanctuary.exe"
+ Delete "$INSTDIR\Uninstall.exe"
+ Delete "$INSTDIR\runtime.exe"
+ Delete "$INSTDIR\access.key"
+ Delete "$INSTDIR\node.LICENSE.txt"
+ Delete "$INSTDIR\host.mjs"
+ Delete "$INSTDIR\使用说明.txt"
+ Delete "$INSTDIR\hold.html"
+ Delete "$INSTDIR\hold.css"
+ Delete "$INSTDIR\hold.mjs"
+ Delete "$INSTDIR\hold-story.mjs"
+ Delete "$INSTDIR\hold-effects.mjs"
+ Delete "$INSTDIR\rail.mjs"
+ Delete "$INSTDIR\world.mjs"
+ Delete "$INSTDIR\fx.mjs"
+ Delete "$INSTDIR\lucide.min.js"
+ Delete "$INSTDIR\lucide.LICENSE.txt"
+ Delete "$INSTDIR\media\cloudhold.mp4"
+ Delete "$INSTDIR\media\touch1.mp4"
+ Delete "$INSTDIR\media\touch2.mp4"
+ Delete "$INSTDIR\media\touch3.mp4"
+ Delete "$INSTDIR\media\reel.svg"
+ RMDir "$INSTDIR\media"
+ RMDir "$INSTDIR"
+SectionEnd

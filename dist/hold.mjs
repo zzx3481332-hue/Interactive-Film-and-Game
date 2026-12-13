@@ -1,11 +1,14 @@
 import './fx.mjs'
-import {hold,checkpoint,stageSize,voices,chapters,chapterAt} from './hold-story.mjs'
+import {hold,checkpoint,stageSize,voices,chapters,chapterAt,eyeOpen} from './hold-story.mjs'
 import {playerKey} from './rail.mjs'
-import {narrator,blink,modelPicker} from './hold-effects.mjs'
+import {narrator,blink,eyelid,modelPicker} from './hold-effects.mjs'
 
 const $=id=>document.getElementById(id)
-const game=$('game'),movie=$('master'),take=$('take'),stage=$('stage')
+const game=$('game'),movie=$('master'),stage=$('stage')
+let take=$('take'),standby=$('standby')
 const key='cloudhold.v2.'
+const installed=document.documentElement.hasAttribute('data-desktop')
+if(installed)setInterval(()=>fetch('alive').catch(()=>{}),30000)
 function read(name,fallback){
  try{return JSON.parse(localStorage.getItem(key+name))??fallback}catch{return fallback}
 }
@@ -52,7 +55,7 @@ for(const [id,[x,y]] of Object.entries(hold.points)){
  }
 }
 stage.ondragstart=e=>e.preventDefault()
-for(const video of [movie,take]){
+for(const video of [movie,take,standby]){
  video.addEventListener('pause',()=>video.classList.toggle('still',!video.ended))
  video.addEventListener('play',()=>video.classList.remove('still'))
 }
@@ -101,38 +104,77 @@ function playMovie(){
   if(e.name!=='AbortError')retry('继续放映',()=>{if(movie.error)movie.load();playMovie()})
  })
 }
-function playTake(path){
- source=path
- take.muted=movie.muted
- take.src=path
- take.play().catch(()=>{
-  if(source===path&&['touch','branch'].includes(mode))retry('播放此片段',()=>playTake(path))
- })
+// A hotspot loops to 849. A story clip, including a legacy loop, exits
+// through the next chapter. Keep the outgoing image until its successor plays.
+const closedAt=41.12
+let queue=[],opening=false,prepareTimer
+function closeOnTake(){
+ return queue[0]?.joinTime===hold.time&&queue[1]?.frame.time!==hold.time
 }
-take.onerror=()=>{
- if(mode==='touch'||mode==='branch')retry('重新加载片段',()=>playTake(source))
+function joinPoint(){
+ return queue.at(-1)?.joinTime===hold.time?closedAt:hold.join
 }
-take.onplaying=()=>{
- take.classList.add('playing')
- if(mode==='branch'&&movie.currentTime!==hold.join){
-  // Prepare the join underneath the opaque branch.
-  setTimeout(()=>{if(mode==='branch')movie.currentTime=hold.join},250)
+function markClip(){
+ for(const item of $('clips').children){
+  if(mode==='branch'&&item.dataset.asset===source)item.setAttribute('aria-current','true')
+  else item.removeAttribute('aria-current')
  }
 }
-take.onended=()=>{
- if(mode==='touch'){
-  take.classList.remove('playing')
-  touched=true
-  if(legacy){legacy=false;continueFilm()}
-  else freeze()
- }else if(mode==='branch')showFinal(hold.join)
+function playTake(path,prepared=false){
+ source=path
+ const active=take
+ active.muted=movie.muted
+ if(!prepared||active.error)active.src=path
+ markClip()
+ active.play().catch(e=>{
+  if(e.name!=='AbortError'&&active===take&&source===path&&['touch','branch'].includes(mode))retry('播放此片段',()=>playTake(path))
+ })
+}
+for(const video of [take,standby]){
+ video.onerror=()=>{
+  if(video===take&&source&&['touch','branch'].includes(mode))retry('重新加载片段',()=>playTake(source))
+ }
+ video.onplaying=()=>{
+  if(video!==take||!source||video.classList.contains('playing'))return
+  video.classList.add('playing')
+  if(mode!=='branch')return
+  clearTimeout(prepareTimer)
+  prepareTimer=setTimeout(()=>{
+   standby.classList.remove('playing')
+   if(queue[1])standby.src=queue[1].asset
+   if(movie.currentTime!==joinPoint())movie.currentTime=joinPoint()
+  },220)
+ }
+ video.onended=()=>{
+  if(video!==take||!source)return
+  if(mode==='touch'){
+   take.classList.remove('playing')
+   touched=true
+   freeze()
+  }else if(mode==='branch'){
+   clearTimeout(prepareTimer)
+   opening=closeOnTake()
+   if(opening)eyelid($('lids'),0)
+   if(queue.length===1)return showFinal(joinPoint())
+   queue.shift()
+   const previous=take
+   take=standby
+   standby=previous
+   standby.id='standby'
+   take.id='take'
+   playTake(queue[0].asset,take.getAttribute('src')===queue[0].asset)
+  }
+ }
 }
 function showFinal(start){
  chapterButtons.get('rescue').disabled=false
  clearTimeout(pollTimer)
+ clearTimeout(prepareTimer)
+ standby.classList.remove('playing')
  take.pause()
  panel.close()
  enter('blink')
+ markClip()
  save('progress',{stage:'final',round,start})
  const play=()=>{
   blink({movie,take,game,lids:$('lids')},()=>enter('final'))
@@ -142,7 +184,8 @@ function showFinal(start){
  if(movie.seeking)movie.addEventListener('seeked',play,{once:true})
  else play()
 }
-$('finish').onclick=$('skipBroken').onclick=()=>showFinal(hold.fall)
+$('finish').onclick=()=>showFinal(hold.fall)
+$('skipBroken').onclick=()=>showFinal(hold.join)
 $('restart').onclick=()=>location.reload()
 $('refresh').onclick=()=>loadShelf(true)
 modelPicker({$,selected:read('model',voices[0]),save})
@@ -164,7 +207,7 @@ for(const chapter of chapters){
  $('nodes').append(row)
 }
 function syncChapter(){
- const chapter=mode==='end'?chapters.at(-1):chapterAt(movie.currentTime)
+ const chapter=mode==='end'?chapters.at(-1):chapterAt(mode==='branch'?hold.fall:movie.currentTime)
  if(!chapter||currentChapter===chapter)return
  currentChapter=chapter
  $('progress').textContent=(chapters.indexOf(chapter)+1)+' / '+chapters.length
@@ -191,8 +234,13 @@ function stopPlayback(){
  clearTimeout(nextTimer)
  movie.pause()
  take.pause()
+ clearTimeout(prepareTimer)
+ standby.classList.remove('playing')
+ opening=false
+ queue=[]
+ $('lids').hidden=true
  source=null
- legacy=false
+ markClip()
  take.classList.remove('playing')
  if(innerWidth<900)fold(false)
 }
@@ -300,6 +348,15 @@ function freeze(){
 }
 function clock(){
  syncChapter()
+ if(mode==='branch'&&take.classList.contains('playing')){
+  // Drive both halves with decoded media time so pauses also pause the blink.
+  if(opening){
+   eyelid($('lids'),eyeOpen(41.32+take.currentTime))
+   if(take.currentTime>=.46)opening=false
+  }else if(closeOnTake()&&take.duration-take.currentTime<=.41){
+   eyelid($('lids'),eyeOpen(41.05-(take.duration-take.currentTime)))
+  }
+ }
  if(mode==='film'){
   const stop=checkpoint(movie.currentTime,touched)
   if(stop==='held')freeze()
@@ -318,7 +375,25 @@ movie.onended=()=>{
 }
 
 const panel=$('panel'),idea=$('idea'),status=$('status')
-let progress,legacy=false,pollTimer,querying=false,confirmed=!!resume?.confirmed
+let progress,pollTimer,querying=false,confirmed=!!resume?.confirmed
+let videoLeft
+function budget(balance){
+ if(!installed)return
+ if(balance){
+  videoLeft=balance.video
+  talk.budget(balance.story)
+  $('cost').textContent='共享余 '+videoLeft+' 段 · 确认后计费'
+ }else{
+  videoLeft=null
+  $('cost').textContent='离线 · 主线可播放'
+ }
+ if(mode!=='rescue'||idea.readOnly)return
+ idea.oninput()
+ if(!videoLeft){
+  $('finish').hidden=false
+  status.textContent=videoLeft===0?'本安装包的视频次数已用完。可回放已有支线或继续主线。':'暂时无法连接，仍可继续主线。'
+ }
+}
 function persist(stage){
  progress={stage,round,run:progress?.run||id(),prompt:idea.value,confirmed,manual:!$('backToHold').hidden}
  save('progress',progress)
@@ -359,19 +434,19 @@ function edit(message=''){
  $('generate').hidden=$('cost').hidden=false
  $('check').hidden=$('edit').hidden=$('confirm').hidden=true
  $('saved').hidden=false
- $('finish').hidden=!confirmed
+ $('finish').hidden=!confirmed&&!(installed&&videoLeft===0)
  idea.oninput()
  idea.focus()
 }
 idea.oninput=()=>{
- $('generate').disabled=!idea.value.trim()
+ $('generate').disabled=!idea.value.trim()||(installed&&!videoLeft)
  $('count').textContent=idea.value.length+' / 500'
  if(mode==='rescue'&&!idea.readOnly)persist('rescue')
 }
 $('edit').onclick=()=>edit()
 $('studio').onsubmit=e=>{
  e.preventDefault()
- if(!idea.value.trim()||mode!=='rescue'||idea.readOnly)return
+ if($('generate').disabled||!idea.value.trim()||mode!=='rescue'||idea.readOnly)return
  persist('rescue')
  idea.readOnly=true
  $('finish').hidden=$('generate').hidden=$('cost').hidden=$('saved').hidden=true
@@ -397,14 +472,13 @@ function queryOnly(text){
  $('heading').textContent='等待确认'
  $('check').hidden=false
 }
-function playBranch(job){
+function playBranch(job,rest=[]){
  clearTimeout(pollTimer)
  stopPlayback()
- progress={run:job.run}
- idea.value=job.label||idea.value
- persist('pending')
+ queue=[job,...rest]
+ // A replay already has its receipt; never reopen the creation gate on reload.
+ save('progress',{stage:'final',round,start:hold.join})
  panel.close()
- if(movie.currentTime!==hold.fall)movie.currentTime=hold.fall
  enter('branch')
  playTake(job.asset)
 }
@@ -431,7 +505,10 @@ $('confirm').onclick=async()=>{
   loadShelf()
  }catch(err){
   if(mode!=='waiting')return
-  if([400,401,429,503].includes(err.status)){
+  if(err.code==='pass_limit'){
+   edit()
+   budget({video:0,story:20})
+  }else if([400,401,429,503].includes(err.status)){
    edit(err.code==='limit'?'近 24 小时支线额度已用完，可继续主线。':err.code==='busy'?'有支线正在生成，可稍后再试或继续主线。':'暂时无法提交，可稍后再试或继续主线。')
   }else lookup()
  }
@@ -441,8 +518,9 @@ async function lookup(){
  querying=true
  $('check').hidden=true
  try{
-  const {branches}=await post('branches',{reel})
+  const {branches,balance}=await post('branches',{reel})
   if(mode!=='waiting')return
+  budget(balance)
   ++shelfRequest
   handle(branches.find(j=>j.run===progress.run))
   renderShelf(branches)
@@ -452,26 +530,22 @@ async function lookup(){
 }
 $('check').onclick=lookup
 
-// Original loop takes end on frame 849. Rescue takes end on 966.
-// They have different entry points and must not share a return seek.
 let shelfRequest=0,shelfTimer
-function replay(job,old){
- if(!old)return playBranch(job)
- stopPlayback()
- movie.currentTime=hold.time
- legacy=true
- enter('touch')
- playTake(job.asset)
-}
 async function loadShelf(report=false){
  clearTimeout(shelfTimer)
  const request=++shelfRequest
  let jobs
- try{jobs=(await post('branches',{reel})).branches}catch{
+ try{
+  const response=await post('branches',{reel})
+  if(request!==shelfRequest)return
+  budget(response.balance)
+  jobs=response.branches
+ }catch{
+  if(request!==shelfRequest)return
+  budget(null)
   if(report&&mode==='end')notify('暂时无法查询支线，请稍后再试')
   return
  }
- if(request!==shelfRequest)return
  renderShelf(jobs,report)
 }
 function renderShelf(jobs,report=false){
@@ -479,6 +553,7 @@ function renderShelf(jobs,report=false){
  const shelf=mode==='end'?$('replays'):$('saved')
  shelf.replaceChildren()
  $('clips').replaceChildren()
+ const available=[]
  let pending=false,failed=false
  for(const job of jobs){
   if(job.film!=='hold'||job.frame?.src!==hold.src)continue
@@ -504,15 +579,23 @@ function renderShelf(jobs,report=false){
   const state={pending:'支线生成中',failed:'生成失败',uncertain:'待确认'}[job.status]
   item.title=state?name+' · '+state:name
   item.lastChild.textContent=state||name
-  item.onclick=()=>replay(job,old)
+  item.dataset.asset=job.asset||''
+  item.onclick=()=>playBranch(job)
   $('clips').append(item)
-  if(old||item.disabled)continue
+  if(item.disabled)continue
+  available.push(job)
+  if(old)continue
   const b=document.createElement('button')
   b.type='button'
   b.textContent='▷ '+name
   b.onclick=()=>playBranch(job)
   shelf.append(b)
  }
+ // Play the matching 849 loops first, then the cloud takes in shooting order.
+ available.sort((a,b)=>a.frame.time-b.frame.time||(a.at||0)-(b.at||0))
+ $('chain').hidden=available.length<2
+ $('chain').onclick=()=>playBranch(available[0],available.slice(1))
+ markClip()
  if(mode!=='waiting'&&$('clips').querySelector('[data-status=pending]'))shelfTimer=setTimeout(loadShelf,9000)
  if(report&&mode==='end')notify(pending?'还有支线等待回执':shelf.childElementCount?'可回放已完成的支线':failed?'支线生成失败，未重新提交':'还没有可播放的支线')
 }

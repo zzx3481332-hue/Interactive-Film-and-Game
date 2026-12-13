@@ -1,17 +1,19 @@
 import {eyeOpen,chapterAt,turnLimit} from './hold-story.mjs'
 
+export function eyelid(lids,open){
+ lids.hidden=open>=1
+ lids.style.background=open<=.001?'black':
+  'radial-gradient(ellipse 150% '+(open*142)+'% at 50% 48%,transparent 52%,#000 80%)'
+}
+
 // Keep looking through the same moving cloud texture as the branch tail.
 export function blink({movie,take,game,lids},done){
  lids.hidden=false
  take.classList.remove('playing')
  function update(){
   const t=movie.currentTime,open=eyeOpen(t)
-  if(open<=.001){
-   lids.style.background='black'
-   game.dataset.blacked='true'
-  }else{
-   lids.style.background='radial-gradient(ellipse 150% '+(open*142)+'% at 50% 48%,transparent 52%,#000 80%)'
-  }
+  eyelid(lids,open)
+  if(open<=.001)game.dataset.blacked='true'
   if(t<41.79)requestAnimationFrame(update)
   else{
    lids.hidden=true
@@ -162,5 +164,5 @@ export function narrator({$,movie,post,reel,round,read,save,notify,stop,resume,s
    window.speechSynthesis.speak(speech)
   }
  }
- return {open,close}
+ return {open,close,budget}
 }

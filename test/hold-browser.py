@@ -6,11 +6,14 @@ root=Path(__file__).resolve().parents[1]
 out=root/'artifacts'
 out.mkdir(exist_ok=True)
 profile=Path(tempfile.mkdtemp(prefix='cloudhold-'))
-remote=len(sys.argv)>1 and sys.argv[1].startswith('https://')
+remote=len(sys.argv)>1 and sys.argv[1].startswith(('https://','http://127.0.0.1:'))
 base=sys.argv[1] if remote else 'http://127.0.0.1:19578/?film=hold'
 server=None
 if not remote:
  server=subprocess.Popen(['node','server.mjs'],cwd=root,env={**os.environ,'FILM_PORT':'19578','FILM_DATA':str(profile/'jobs'),'ACCESS':'','STORY_KEY':'','VIDEO_KEY':''})
+elif '--installed' in sys.argv:
+ home=Path(sys.argv[sys.argv.index('--installed')+1]).resolve()
+ server=subprocess.Popen([str(home/'runtime.exe'),'host.mjs','--test'],cwd=home)
 chrome=subprocess.Popen([r'C:\Program Files\Google\Chrome\Application\chrome.exe','--headless=new','--no-first-run','--no-default-browser-check','--user-data-dir='+str(profile),'--remote-debugging-port=0','--no-proxy-server','about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
  for i in range(150):
@@ -41,12 +44,31 @@ try:
   page.route('**/api/render',render)
   legacy=dict(film='hold',status='ready',title='云海失重 · 云中回声',frame=dict(src='media/cloudhold.mp4',time=35.375),joinTime=35.375,asset='media/touch1.mp4')
   history=[legacy]
-  if '--rail' in sys.argv:
+  if '--rail' in sys.argv or '--seams' in sys.argv:
    history.append(dict(film='hold',kind='video',run='a'*32,status='ready',title='云海失重 · 白鲸赴援',
-    frame=dict(src='media/cloudhold.mp4',time=39.75),joinTime=40.25,asset='media/touch1.mp4'))
-  page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else [])}))
-  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
+    frame=dict(src='media/cloudhold.mp4',time=39.75),joinTime=40.25,asset='media/touch2.mp4'))
+  if '--seams' in sys.argv:
+   if '--assets' in sys.argv:
+    for job,asset in zip(history,sys.stdin.readline().strip().split(','),strict=True):
+     job['asset']=asset
+   history.append(dict(history[1],asset=None,status='failed',title='失败'))
+  if '--balance' not in sys.argv:page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else [])}))
+  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
+  if '--download' in sys.argv:
+   import hashlib
+   page.goto(base+'download',wait_until='domcontentloaded')
+   assert page.is_visible('#code')
+   page.fill('#code',Path(os.getenv('FILM_ACCESS_FILE','D:/CodexWork/Boundary-Film/runtime/access.txt')).read_text().strip())
+   with page.expect_download() as result:page.click('#unlock')
+   download=result.value
+   assert download.suggested_filename=='CloudSanctuary-Setup.exe'
+   def digest(file):
+    with open(file,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+   assert digest(download.path())==digest(out/download.suggested_filename)
+   print('PASS Chrome: gated download, SHA-256 matches local installer')
+   download.delete()
+   sys.exit(0)
   page.goto(base,wait_until='domcontentloaded')
   if remote and page.locator('#code').count():
    page.fill('#code',Path(os.getenv('FILM_ACCESS_FILE','D:/CodexWork/Boundary-Film/runtime/access.txt')).read_text().strip())
@@ -69,6 +91,46 @@ try:
   assert page.locator('#controls button:visible').count()==2
   assert page.is_visible('#rail'), 'restore the chapter and branch rail'
   assert page.locator('#rail [data-chapter]').all_text_contents()==['神殿盗灯','飞象追风','南迪踏云','断桥凝时','云海失重','金翼归城']
+  if '--balance' in sys.argv:
+   assert check('document.documentElement.hasAttribute("data-desktop")')
+   click('#fork')
+   wait('cost.textContent.includes("共享余")',12000)
+   print('Connected:',page.inner_text('#cost'),flush=True)
+   page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[],'balance':{'story':0,'video':0}}))
+   page.reload(wait_until='domcontentloaded')
+   wait('!finish.hidden && generate.disabled')
+   assert '用完' in page.inner_text('#status')
+   click('#finish')
+   wait("game.dataset.mode==='end' && master.ended")
+   assert not renders and not errors,errors
+   print('PASS: installed real quota read, simulated exhaustion, free ending')
+   sys.exit(0)
+  if '--seams' in sys.argv:
+   click('[data-chapter=fall]')
+   wait("game.dataset.mode==='held' && !master.seeking")
+   check("""()=>{
+    window.trace={modes:[],starts:[],cuts:[],closed:0}
+    new MutationObserver(()=>trace.modes.push(game.dataset.mode)).observe(game,{attributes:true,attributeFilter:['data-mode']})
+    master.addEventListener('playing',()=>trace.starts.push(master.currentTime))
+    game.addEventListener('playing',e=>{if(e.target!==master)trace.cuts.push(e.target.currentSrc.split('/').pop())},true)
+    function observe(){
+     if(!lids.hidden && getComputedStyle(lids).backgroundColor==='rgb(0, 0, 0)')trace.closed++
+     requestAnimationFrame(observe)
+    }
+    observe()
+   }""")
+   for selector,expected in [('#clips button:has-text("云中回声")',history[:1]),('#chain',history[:2]),('#clips button:has-text("白鲸赴援")',history[1:2])]:
+    check("window.trace={modes:[],starts:[],cuts:[],closed:0}")
+    click(selector)
+    assert check("game.dataset.mode==='branch'"),check("game.dataset.mode")
+    wait("game.dataset.mode==='end' && master.ended",60000)
+    data=check('trace')
+    assert data['modes']==['branch','blink','final','end'],data['modes']
+    assert data['closed'] and len(data['starts'])==1 and data['starts'][0]>=40.25,data['starts']
+    assert data['cuts']==[j['asset'].split('/')[-1] for j in expected]
+    print('PASS Chrome / clips:',len(expected),'master:',round(data['starts'][0],3),'black frames:',data['closed'],flush=True)
+   assert not renders and not errors,errors
+   sys.exit(0)
   if '--rail' in sys.argv:
    assert page.is_visible('#nodes') and page.inner_text('#progress')=='1 / 6'
    click('#fold')
@@ -279,8 +341,14 @@ try:
    wait("game.dataset.mode==='held'")
    assert check("master.paused && master.currentTime===35.375")
   click('#branches button:has-text("云中回声")')
-  wait("game.dataset.mode==='touch' && take.currentTime>1")
-  wait("game.dataset.mode==='film' && master.currentTime>35.55 && !master.paused")
+  wait("game.dataset.mode==='branch' && take.currentTime>1")
+  wait("game.dataset.mode==='end' && master.ended")
+  click('[data-chapter=fall]')
+  click('#hand')
+  wait("game.dataset.mode==='touch' && take.currentTime>.4")
+  check("take.currentTime=take.duration-.3")
+  wait("game.dataset.mode==='held'")
+  click('#resume')
   wait("game.dataset.mode==='rescue' && !master.seeking")
   assert check("master.paused && master.currentTime===39.75")
   page.keyboard.press('Escape')

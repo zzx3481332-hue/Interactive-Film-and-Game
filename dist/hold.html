@@ -13,6 +13,7 @@
  <div id="stage">
   <video id="master" playsinline muted preload="auto" src="media/cloudhold.mp4"></video>
   <video id="take" playsinline preload="auto"></video>
+  <video id="standby" playsinline preload="auto" muted></video>
   <section id="marks" aria-label="触摸断桥上的青年" hidden>
    <button class="spot" id="lamp" aria-label="触摸莲花灯"><span>莲花灯</span></button>
    <button class="spot" id="hand" aria-label="触摸手指"><span>手指</span></button>
@@ -30,6 +31,7 @@
   <div id="nodes"></div>
   <div id="branches" role="group" aria-label="云海失重支线">
    <div id="clips"></div>
+   <button id="chain" hidden><i data-lucide="list-video"></i>连播支线</button>
    <button id="fork"><i data-lucide="git-branch"></i>拍支线</button>
   </div>
  </nav>

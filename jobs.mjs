@@ -135,13 +135,39 @@ export function checkQuota(recent,kind,cut){
  const count=recent.filter(j=>j.kind===kind&&Boolean(j.cut?.ticket)===Boolean(cut?.ticket)).length
  if(count>=(kind==='video'?6:12))throw Error('limit')
 }
-export function begin(kind,prompt,frame,joinTime,cut){
+// One revocable desktop build, one budget across installations. The service
+// stores only the digest. Read after body parsing and debit without an await.
+export function desktopPass(header){
+ const match=/^Bearer ([a-f0-9]{64})$/.exec(header||'')
+ if(!match)return
+ const digest=createHash('sha256').update(match[1]).digest('hex')
+ const file=path.join(data,'passes',digest+'.json')
+ if(!fs.existsSync(file))return
+ const record=JSON.parse(fs.readFileSync(file,'utf8'))
+ if(record.disabled||!Array.isArray(record.assets)||
+    !['story','video'].every(k=>Number.isSafeInteger(record[k])&&record[k]>=0))return
+ return {
+  scope:reel=>createHash('sha256').update(digest+':'+reel).digest('hex').slice(0,32),
+  canPlay:id=>record.assets.includes(id),
+  balance:{story:record.story,video:record.video},
+  debit(kind,id){
+   if(!record[kind])throw Error(kind==='story'?'dialogue_limit':'pass_limit')
+   record[kind]--
+   if(kind==='video')record.assets.push(id)
+   fs.writeFileSync(file+'.tmp',JSON.stringify(record),{mode:0o600})
+   fs.renameSync(file+'.tmp',file)
+   return record[kind]
+  }
+ }
+}
+export function begin(kind,prompt,frame,joinTime,cut,pass){
  if(frame)sourceFile(frame)
  const id=renderID(kind,prompt,frame,cut)
  const prior=readJob(id)
  if(prior)return visible(prior)
  const recent=fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>readJob(n.slice(0,32))).filter(j=>j.at>Date.now()-86400000)
  checkQuota(recent,kind,cut)
+ pass?.debit('video',id)
  const j=save({id,kind,at:Date.now(),status:'pending',cut})
  ;(async()=>{
   try{

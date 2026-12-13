@@ -8,7 +8,7 @@ import {at,route as lotusRoute,branchTitle,rescueWindow} from './dist/six-story.
 import {routeFor} from './dist/threads.mjs'
 import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
-import {begin,data,initJobs,readJob,visible,archive,branches,claimTurn} from './jobs.mjs'
+import {begin,data,initJobs,readJob,visible,archive,branches,claimTurn,desktopPass} from './jobs.mjs'
 import {continuation} from './continuity.mjs'
 import {bindAssets} from './lotus-assets.mjs'
 import {hold,chapterAt,voices} from './dist/hold-story.mjs'
@@ -20,7 +20,7 @@ function sendFile(req,res,f){
  const m=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'')
  const start=m?Number(m[1]):0,end=m&&m[2]?Math.min(Number(m[2]),size-1):size-1
  if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+size}).end()
- const slice={'Content-Type':types[f.split('.').pop()],'Accept-Ranges':'bytes','Content-Length':end-start+1}
+ const slice={'Content-Type':types[f.split('.').pop()]||'application/octet-stream','Accept-Ranges':'bytes','Content-Length':end-start+1}
  if(m)slice['Content-Range']='bytes '+start+'-'+end+'/'+size
  if(f.endsWith('mp4'))slice['Cache-Control']='private,max-age=7200'
  res.writeHead(m?206:200,slice)
@@ -76,10 +76,13 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
      res.setHeader('Set-Cookie','boundary_session='+token+'; HttpOnly; SameSite=Strict; Path='+(secure?'/boundary/; Secure':'/')+'; Max-Age=1209600')
      return json(200,{ok:true})
     }
-    if(!ok)return json(401,{})
-    const reel=typeof body.reel==='string'&&/^[a-f0-9]{32}$/.test(body.reel)?body.reel:null
-    if(p==='api/branches')return reel?json(200,{branches:branches(reel)}):json(400,{})
+    const pass=desktopPass(req.headers.authorization)
+    if(!ok&&!pass)return json(401,{})
+    let reel=typeof body.reel==='string'&&/^[a-f0-9]{32}$/.test(body.reel)?body.reel:null
+    if(pass&&reel)reel=pass.scope(reel)
+    if(p==='api/branches')return reel?json(200,{branches:branches(reel),balance:pass?.balance}):json(400,{})
     let s=stateOf(body.state)
+    if(pass&&s?.film!=='hold')return json(403,{})
     if(!s)return json(400,{})
     if(p==='api/story'){
      let text=clean(body.text,260)
@@ -88,8 +91,10 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
      if(narrated&&(!reel||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run)))return json(400,{})
      if(!process.env.STORY_KEY)return json(503,{error:'offline'})
      if(inFlight>2||!allow('chat',15,60000)||!allow('day',250,86400000))return json(429,{})
-     const remaining=narrated?claimTurn(reel,body.run):undefined
+     if(pass?.balance.story===0)return json(429,{error:'dialogue_limit',remaining:0})
+     let remaining=narrated?claimTurn(reel,body.run):undefined
      if(remaining===-1)return json(429,{error:'dialogue_limit',remaining:0})
+     if(pass)remaining=Math.min(remaining,pass.debit('story'))
      inFlight++
      try{return json(200,{...await (s.film?cloudDirector:director)(s,text),remaining})}finally{inFlight--}
     }
@@ -125,7 +130,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
        cut={start:s.time,time,parent,assets:bindAssets(route.from,label),manual:process.env.LOTUS_REVIEW==='manual'}
       }
       const prompt=(s.film?cloudPrompt:videoDirection)(label,{...route,parent:cut?.parent})
-      const job=begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut)
+      const job=begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut,pass)
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
       if(s.film)entry.title=(six||s.film==='hold'?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)
@@ -137,7 +142,14 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     return json(404,{})
    }
    if(!['HEAD','GET'].includes(req.method))return json(405,{})
+   if(p==='download'&&access){
+    if(!ok)return sendFile(req,res,'dist/gate.html')
+    res.setHeader('Content-Disposition','attachment; filename="CloudSanctuary-Setup.exe"')
+    return sendFile(req,res,path.join(data,'CloudSanctuary-Setup.exe'))
+   }
    if(!ok){
+    const asset=/^art\/([a-f0-9]{32})\.mp4$/.exec(p)
+    if(asset&&desktopPass(req.headers.authorization)?.canPlay(asset[1]))return sendFile(req,res,path.join(data,p.slice(4)))
     if(p===''||p==='login.js'||p==='login.css')return sendFile(req,res,'dist/'+(p||'gate.html'))
     return json(401,{})
    }
@@ -148,7 +160,10 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
    if(/^art\/(sample|[0-9a-f]{32})\.(mp4|jpg|png|webp)$/.test(p))return sendFile(req,res,path.join(data,p.slice(4)))
    if(p===''||p==='media/shiva.png'||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))
    json(404,{})
-  }catch(e){if(!res.headersSent)json(e.message==='busy'||e.message==='limit'?429:502,{error:['busy','limit'].includes(e.message)?e.message:'provider'})}
+  }catch(e){
+   const limited=['busy','limit','pass_limit','dialogue_limit'].includes(e.message)
+   if(!res.headersSent)json(limited?429:502,{error:limited?e.message:'provider'})
+  }
  })
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
