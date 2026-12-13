@@ -71,8 +71,13 @@ function targets(){
   b.className='point '+(kinds[key]||'place');b.dataset.key=key
   b.style.left=u*100+'%';b.style.top=v*100+'%'
   b.append(document.createElement('em'),document.createElement('span'));b.lastChild.textContent=name
+  if(six){
+   b.firstChild.innerHTML='<i data-lucide="circle-dot" aria-hidden="true"></i>'
+   b.setAttribute('aria-label',name)
+  }
   $('points').append(b)
  }
+ if(six&&marks.length)window.lucide?.createIcons({root:$('points')})
  if(six&&held&&current()==='bridge'&&sparks!==7){
   for(const [i,[x,y]] of [[.29,.18],[.79,.36],[.62,.57]].entries()){
    if(sparks&(1<<i))continue
@@ -230,17 +235,26 @@ function clock(){
 }
 function track(){
  clock()
- if(mode==='actions'&&canPose()){
+ if(mode==='actions'&&marks.length&&(six||canPose())){
+  const projected=canPose()
+  const edge=$('rail').getBoundingClientRect()
+  const floor=six?$('bottom').offsetTop-26:innerHeight*.72
   for(const [i,[,,u,v]] of marks.entries()){
-   let [x,y]=project(u,1-v)
-   const el=$('points').children[i],edge=$('rail').getBoundingClientRect()
-   if(x<edge.right+52&&y<edge.bottom+18){
-    if(six&&edge.right+110<innerWidth)x=edge.right+55
-    else y=edge.bottom+24
-   }
+   let [x,y]=projected?project(u,1-v):[innerWidth*u,innerHeight*v]
+   const el=$('points').children[i]
+   if(six){
+    // Keep the ring on the projected prop. Only turn the leader near the right edge.
+    const reach=el.lastChild.offsetWidth+36
+    const beside=y<edge.bottom+64
+    if(beside&&x<edge.right+24){
+     if(edge.right+reach+24<=innerWidth)x=edge.right+24
+     else y=edge.bottom+64
+    }
+    el.classList.toggle('toLeft',x+reach>innerWidth)
+   }else if(x<edge.right+52&&y<edge.bottom+18)y=edge.bottom+24
    const margin=six?el.offsetWidth/2+6:43
    el.style.left=Math.min(innerWidth-margin,Math.max(margin,x))+'px'
-   el.style.top=Math.min(six?$('bottom').offsetTop-26:innerHeight*.72,Math.max(58,y))+'px'
+   el.style.top=Math.min(floor,Math.max(58,y))+'px'
   }
  }
  requestAnimationFrame(track)
@@ -491,15 +505,21 @@ function log(){
  if(six){
   $('goal').textContent='同一幕以最后的选择为准。回溯改选会重算后续，保留旧记录与支线。'
   const here=acts.indexOf(act())
-  $('memory').textContent=[here>=1&&path[1]?.index===0?'飞象白羽':'',here>=3&&path[3]?.reward==='sail'?'灯火风帆':''].filter(Boolean).join(' · ')
+  caption([here>=1&&path[1]?.index===0?'飞象白羽':'',here>=3&&path[3]?.reward==='sail'?'灯火风帆':''].filter(Boolean).join(' · '),$('memory'))
  }
  $('source').textContent=history.length+' 次预演 · '+jobs.length+' 条视频支线'
+ if(six)$('source').prepend($('library').querySelector('img').cloneNode())
  for(const h of history){
   const b=button(h.label,()=>{$('log').close();simulate(h,true)})
   b.disabled=finale||mode!=='actions'||current()!==h.from
+  if(six)caption(h.label,b)
   const note=document.createElement('small');caption(h.line,note);b.append(note);$('events').append(b)
  }
  $('log').showModal()
+ if(six){
+  $('log').scrollTop=0
+  $('newestEvent').hidden=true
+ }
 }
 $('clearDrafts').onclick=()=>{
  if(six)save('rescueDraft',null)
@@ -746,6 +766,14 @@ if(six){
  $('compose').querySelector('span').textContent='说话'
  $('studio').firstElementChild.replaceWith($('library').querySelector('img').cloneNode())
  $('log').querySelector('h3').textContent='走过的路'
+ const newest=button('回到最新',()=>$('log').scrollTo({top:0,behavior:'auto'}))
+ newest.id='newestEvent'
+ newest.hidden=true
+ $('log').querySelector('h3').append(newest)
+ $('log').addEventListener('scroll',()=>{newest.hidden=$('log').scrollTop<120})
+ $('journal').title='预演记录'
+ $('journal').setAttribute('aria-label','预演记录')
+ $('log').setAttribute('aria-label','预演记录')
 }
 film.src=six?'media/lotus.mp4?v=six1':'media/sanctuary.mp4?v=rig1'
 ui('film');line();track()

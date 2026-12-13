@@ -28,6 +28,17 @@ try:
    page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[dict(id='test-branch',film='lotus',kind='video',status='ready',title='断桥凝时 · 白羽引风',label='让白羽托住青年',cue='沿云海下坠。',asset='media/lotus.mp4',frame=dict(time=27),**{'from':'bridge'})]}))
   live_mix=remote and '--live-mix' in sys.argv
   mix=live_mix or '--mix' in sys.argv
+  callouts='--callouts' in sys.argv
+  if callouts:
+   # Long history on a disposable profile only. Never populate a player's save.
+   page.add_init_script("""if(!localStorage['lotus.v1.history']){
+     localStorage['lotus.v1.seen']='46'
+     const clips=[
+      {from:'theft',label:'以红巾护火',line:'青年举起莲花灯，神殿里响起钟声。',effect:'wind'},
+      {from:'bridge',label:'合拢三点星火',line:'三点星火穿过碎石，织成了风帆。坠入云海时可以张开它。',effect:'light'},
+      {from:'chase',label:'接住白羽',line:'你把白羽别在红巾上。羽尖朝下，指向桥底的暗流。',effect:'wing'}]
+     localStorage['lotus.v1.history']=JSON.stringify(Array.from({length:31},(_,i)=>clips[i%3]))
+   }""")
   if mix:
    # Disposable Chrome profile, simulated shelf, real media, real player, no render requests.
    def take(i,title,asset):
@@ -83,6 +94,54 @@ try:
    assert check('actions.offsetHeight<=42')
    assert check('movie.videoWidth===1920 && movie.videoHeight===1080 && movie.duration===48')
   stop('fall' if mix else 'theft')
+  def visible_labels():
+   assert check("""[...document.querySelectorAll('#points .point')].length===2 &&
+    [...document.querySelectorAll('#points .point')].every(b=>{
+     const s=b.querySelector('span'),r=s.getBoundingClientRect(),a=rail.getBoundingClientRect()
+     return getComputedStyle(s).opacity==='1' && r.left>=0 && r.right<=innerWidth &&
+       r.top>=0 && r.bottom<document.getElementById('bottom').getBoundingClientRect().top &&
+       (r.left>=a.right || r.top>=a.bottom) &&
+       document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===b
+    })"""),'visible, clickable scene labels'
+  if callouts:
+   for w,h in [(1440,810),(390,844),(320,640),(740,360),(1440,810)]:
+    page.set_viewport_size(dict(width=w,height=h))
+    screen('callouts-'+str(w))
+    visible_labels()
+   click('[data-key=lamp] span')
+   assert page.is_visible('#relic')
+   click('#keep')
+   click('#journal')
+   screen('journal')
+   assert check("""(()=>{
+    const paint=s=>getComputedStyle(document.querySelector(s)).color
+    return paint('#events small')===paint('#line') &&
+      paint('#events small .item')===paint('#line .item') &&
+      paint('#events small .role')===paint('.point.role span') &&
+      paint('#events button')!==paint('#events small')
+   })()""")
+   check("document.getElementById('log').scrollTop=450")
+   click('#newestEvent')
+   wait("document.getElementById('log').scrollTop===0")
+   page.keyboard.press('Escape')
+   page.locator('[data-key=hero]').press('Enter')
+   wait("game.dataset.mode==='trial'")
+   assert not page.is_visible('#points')
+   click('#returnTrial')
+   stop('theft')
+   assert check("document.querySelector('[data-key=hero]').getBoundingClientRect().right < innerWidth * .64"),'target on shoulder'
+   for shot in ['chase','storm','bridge','fall','rescue']:
+    click('[data-step='+shot+']')
+    stop(shot)
+    for width,height in [(1440,810),(390,844),(740,360)]:
+     page.set_viewport_size(dict(width=width,height=height))
+     page.wait_for_timeout(420)
+     visible_labels()
+     if width==1440:screen('callout-'+shot)
+    page.set_viewport_size(dict(width=1440,height=810))
+   assert not errors and not renders,(errors,renders)
+   print('PASS callouts')
+   sys.exit(0)
   def metrics():
    return check("[devicePixelRatio, ...['actions','rail','line'].map(id=>{let e=document.getElementById(id);return [e.offsetWidth,e.offsetHeight,getComputedStyle(e).fontSize]})]")
   original=metrics()

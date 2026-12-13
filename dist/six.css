@@ -1,13 +1,19 @@
 /* Six-act player. Keep the other two films' controls and palettes untouched. */
 body:has(#game[data-edition=six]){
- --location:#acddff;--character:#98f4d7;--relic:#ffd28b;
+ --location:#bde6ff;--character:#abf1d7;--relic:#ffd47c;
+ --narration:#fff1d7;--foil:#ffda83;--note:#d7c9b2;
+ --script:"STZhongsong","Songti SC","Noto Serif CJK SC","SimSun",serif;
  --edgeX:max(10px,env(safe-area-inset-left));--edgeY:max(10px,env(safe-area-inset-top));
 }
 #game[data-edition=six]{
  & #bottom{bottom:max(15px,env(safe-area-inset-bottom));gap:4px}
  &:not([data-mode=film]) #stage:after{background:linear-gradient(transparent 78%,#06101bb0)}
- & #line{font-size:15px;line-height:1.45}
- & #change{font-size:13px}
+ & #line{font:600 17px/1.5 var(--script);color:var(--narration);letter-spacing:.055em;
+  text-shadow:0 1px 2px #160d04,0 0 4px #140e08,0 2px 9px #100b07,0 0 18px #0d0804}
+ & #transcript{position:relative;isolation:isolate}
+ & #transcript:has(#line:not(:empty)):before{content:"";position:absolute;inset:-16px -40px;z-index:-1;
+  background:radial-gradient(ellipse closest-side,#160e07a8,#140d056b 64%,transparent)}
+ & #change{font-size:13px;color:var(--foil)}
  & #switchFilm{font-size:14px}
  & #actions,& #extras{width:auto;gap:1px;padding:2px 4px;border-radius:12px;margin-top:2px;background:#06141cd9;border-color:#c1e6de35}
  & #actions button,& #extras button,& #returnTrial,& #flowOn{
@@ -28,13 +34,44 @@ body:has(#game[data-edition=six]){
  & #act{font-size:14px;height:34px}
  & #flowOn{position:absolute;background:#071721da;padding:0 11px;bottom:76px;right:50%;translate:50% 0;color:var(--gold)}
  & #returnTrial{top:var(--edgeY);right:var(--edgeX);padding:0 10px}
- & .point{width:34px;min-width:34px;height:34px;min-height:34px;border:none;background:none;padding:0}
- & .point em{width:6px;height:6px;box-shadow:0 0 5px #06121b,0 0 14px currentColor}
- & .point span{
-  position:absolute;top:29px;opacity:0;transition:opacity .22s,translate .22s;
-  background:#06141ce6;font-size:11px;border-radius:6px;padding:3px 6px;pointer-events:none
+ /* Lucide CircleDot + an underline that extends toward the label's reading direction. */
+ & #points .point{
+  --rise:26px;--gold-line:#ffda80;
+  width:44px;height:44px;min-width:44px;min-height:44px;border:0;padding:0;
+  background:none;transform:translate(-50%,-50%);transition:none
  }
- & .point:is(:hover,:focus-visible) span{opacity:1;translate:0 2px}
+ & #points .point em{
+  width:19px;height:19px;position:relative;transform:none;color:var(--gold-line);
+  background:radial-gradient(#482807bf 45%,transparent 70%);border:0;border-radius:50%;
+  box-shadow:0 0 8px #281a09aa;transition:scale .24s,box-shadow .24s
+ }
+ & .point em svg{display:block;width:100%;height:100%;stroke-width:1.75;filter:drop-shadow(0 1px 2px #150a00)}
+ & .point em svg circle:last-child{fill:currentColor;stroke-width:3}
+ & .point em:before{border-radius:50%;inset:1px;border-color:var(--gold-line);animation-duration:2.9s}
+ & #points .point span{
+  position:absolute;bottom:calc(50% + var(--rise));left:calc(50% + var(--rise));
+  display:block;padding:5px 8px 3px;font:600 15px/1.35 var(--script);letter-spacing:.08em;
+  text-shadow:0 1px 2px #150c02,0 0 5px #160e06,0 0 10px #241304;
+  background:radial-gradient(ellipse at 50% 75%,#21140591,transparent 75%);
+  pointer-events:auto;transition:text-shadow .22s
+ }
+ & .point span:before,& .point span:after{
+  content:"";position:absolute;bottom:0;height:1.5px;
+  background:var(--gold-line);box-shadow:0 1px 3px #150c00ce
+ }
+ & .point span:before{
+  right:calc(100% - .5px);width:calc(var(--rise) * 1.414 - 7px);
+  transform-origin:100% 50%;rotate:-45deg
+ }
+ & .point span:after{inset-inline:0;background:linear-gradient(90deg,var(--gold-line) 74%,transparent);
+  transform-origin:left;transition:scale .24s var(--ease)}
+ & #points .point.toLeft span{left:auto;right:calc(50% + var(--rise))}
+ & .point.toLeft span:before{right:auto;left:calc(100% - .5px);transform-origin:0 50%;rotate:45deg}
+ & .point.toLeft span:after{background:linear-gradient(270deg,var(--gold-line) 74%,transparent);transform-origin:right}
+ & #points .point:is(:hover,:focus-visible) em{scale:1.12;box-shadow:0 0 14px #ffbd4ba8}
+ & #points .point:is(:hover,:focus-visible) span{text-shadow:0 1px 3px #120802,0 0 7px #130901,0 0 14px currentColor}
+ & .point:is(:hover,:focus-visible) span:after{scale:1.13 1}
+ & #points .point:active em{scale:.86}
  & #rail,& #branchStatus{left:var(--edgeX);top:var(--edgeY);border-radius:9px;background:#08161dcc;border:1px solid #f8d59538}
  & #rail svg{width:15px;height:15px;flex:none}
  & #railToggle{font-size:13px;min-height:32px;gap:6px;padding:0 9px}
@@ -62,6 +99,32 @@ body:has(#game[data-edition=six]){
  & dialog :is(p,label,#guide,#branchCue,#jobs button,#events button){font-size:12px;line-height:1.6;margin-bottom:6px}
  & dialog button{font-size:12px;min-height:32px}
  & dialog .close{min-width:30px;top:6px;right:5px;padding:0}
+ /* AI Elements Conversation-style jump to latest; here newest is at the top. */
+ & #log{
+  width:min(356px,92vw);color:var(--narration);border-color:#eac2784f;
+  background:linear-gradient(145deg,#262119fa,#121819fa 50%,#101718fa);
+  scrollbar-width:thin;scrollbar-color:#ab905d78 transparent;scroll-behavior:smooth
+ }
+ & #log :is(h2,h3){color:var(--foil);font-family:var(--script);letter-spacing:.08em}
+ & #log h2{font-size:18px}
+ & #log #goal{font-size:13px;color:var(--note);margin:0 0 8px}
+ & #log #source{display:flex;align-items:center;gap:6px;color:#eac688;font-variant-numeric:tabular-nums}
+ & #source img{width:15px;height:15px}
+ & #log h3{display:flex;position:sticky;top:-16px;z-index:1;align-items:center;justify-content:space-between;
+  background:#1c1d19;min-height:36px;margin:8px -2px 0;padding:0 3px;
+  font-size:14px;border-bottom:1px solid #f8d59542}
+ & #newestEvent{font:12px "Microsoft YaHei UI",sans-serif;color:var(--narration);padding:0 4px}
+ & #newestEvent:before{content:"↑";color:var(--foil)}
+ & #log #bag{padding:0;min-height:28px}
+ & #log #events button{
+  color:#f6ce8a;line-height:1.5;font-size:14px;margin:0;padding:11px 3px;
+  border-color:#eac27829;transition:background .24s,color .24s
+ }
+ & #log #events button:enabled:is(:hover,:focus-visible){background:linear-gradient(90deg,#f5c47117,transparent)}
+ & #log #events button:enabled:before{content:"";display:inline-block;border:5px solid transparent;
+  border-left:7px solid var(--foil);margin-right:2px}
+ & #log #events small{font-size:13px;color:var(--narration);line-height:1.7;margin-top:3px}
+ & #log .plain{color:var(--note)}
  & dialog svg{width:15px;height:15px}
  & dialog textarea{font-size:13px;padding:9px 10px;border:0;line-height:1.55;width:100%;border-radius:8px;resize:vertical;background:#040d14a6;margin:5px 0}
  & :is(#make,#rescue) textarea:focus{background:#122831}
@@ -77,9 +140,9 @@ body:has(#game[data-edition=six]){
  & #rescueSubmit{background:#ffdaa0;color:#1c1913;border-radius:8px;font-weight:600}
  & #rescueSubmit:enabled:hover{background:#ffeac9}
  & #skipRescue{padding:0 7px;color:#d5dedf}
- & :is(.role,.role span){color:var(--character)}
- & :is(.place,.place span){color:var(--location)}
- & :is(.item,.item span,#giftName,#itemTitle,#bag){color:var(--relic)}
+ & :is(#game,dialog) :is(.role,.role span){color:var(--character)}
+ & :is(#game,dialog) :is(.place,.place span){color:var(--location)}
+ & :is(#game,dialog) :is(.item,.item span,#giftName,#itemTitle,#bag){color:var(--relic)}
 }
 #temple{position:absolute;inset:0;width:100%;height:100%;animation:material .35s;touch-action:none;cursor:grab}
 #temple:active{cursor:grabbing}
@@ -90,6 +153,11 @@ body:has(#game[data-edition=six]){
  #game[data-edition=six] .stop:after{top:13px}
  body:has(#game[data-edition=six]) dialog textarea{font-size:16px}
 }
+@media(max-width:680px),(max-height:480px){
+ #game[data-edition=six] #points .point{--rise:18px}
+ #game[data-edition=six] #points .point span{font-size:14px;padding:5px 5px 3px}
+ #game[data-edition=six] #line{font-size:15px}
+}
 @media(max-width:420px){
  #game[data-edition=six] #actions button{min-width:33px;padding:0 5px}
 }
@@ -99,4 +167,5 @@ body:has(#game[data-edition=six]){
 }
 @media(prefers-reduced-motion:reduce){
  #game[data-edition=six] #branchStatus:before,#temple{animation:none}
+ body:has(#game[data-edition=six]) #log{scroll-behavior:auto}
 }
