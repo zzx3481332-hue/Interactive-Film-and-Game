@@ -11,7 +11,7 @@ import {start,places,clean} from './dist/world.mjs'
 import {begin,data,initJobs,readJob,visible,archive,branches,claimTurn,desktopPass} from './jobs.mjs'
 import {continuation} from './continuity.mjs'
 import {bindAssets} from './lotus-assets.mjs'
-import {hold,chapterAt,voices} from './dist/hold-story.mjs'
+import {hold,chapterAt,voices,rescueLength,validLength} from './dist/hold-story.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
@@ -101,6 +101,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     if(p==='api/render'){
      const {kind}=body
      if(s.film==='hold'){
+      if(body.duration!==undefined&&!validLength(body.duration))return json(400,{})
       if(!reel||kind!=='video'||s.time!==hold.fall||body.frame?.src!==hold.src||body.frame.time!==hold.fall||
        body.continueFrom!==undefined||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run))return json(400,{})
       const existing=branches(reel).find(j=>j.film==='hold'&&j.run===body.run)
@@ -117,7 +118,10 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const route=s.film==='hold'?{film:'hold',from:'fall',to:'rescue',joinTime:hold.join,run:body.run,cue:'云雾漫过视线，金翼即将破云。'}:
        six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
       let cut
-      if(s.film==='hold')cut={model:hold.videoModel,ticket:hash(reel+':'+body.run).toString('hex')}
+      if(s.film==='hold'){
+       route.duration=body.duration??rescueLength.min
+       cut={duration:route.duration,model:hold.videoModel,ticket:hash(reel+':'+body.run).toString('hex')}
+      }
       if(six){
        const time=Math.min(47.875,8*(1+Math.floor(s.time/8)))
        if(s.time>=time)return json(400,{})

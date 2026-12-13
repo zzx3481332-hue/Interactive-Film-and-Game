@@ -7,9 +7,9 @@ import {spawn} from 'node:child_process'
 
 const service='https://47.109.153.5/boundary/six/'
 const files=new Set(['hold.mjs','hold-effects.mjs','hold-story.mjs','hold.css','world.mjs','fx.mjs','rail.mjs','lucide.min.js',
- 'media/cloudhold.mp4','media/touch1.mp4','media/touch2.mp4','media/touch3.mp4','media/reel.svg'])
-const type={html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',mp4:'video/mp4'}
-const host='127.0.0.1',port=19586
+ 'media/cloudview.jpg','media/cloudhold.mp4','media/touch1.mp4','media/touch2.mp4','media/touch3.mp4','media/reel.svg'])
+const type={html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',jpg:'image/jpeg',mp4:'video/mp4'}
+const host='127.0.0.1',embedded=process.argv.includes('--embedded'),port=embedded?19588:19586
 function relay(req,res,route,key){
  const headers={Authorization:'Bearer '+key}
  if(req.method==='POST')headers['Content-Type']='application/json'
@@ -71,7 +71,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid game pass')
  const url='http://'+host+':'+port+'/'
  const launch=()=>{
-  if(process.argv.includes('--test'))return
+  if(embedded||process.argv.includes('--test'))return
   const roots=[process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA].filter(Boolean)
   const browser=['Google/Chrome/Application/chrome.exe','Microsoft/Edge/Application/msedge.exe']
    .flatMap(f=>roots.map(r=>path.join(r,f))).find(f=>fs.existsSync(f))

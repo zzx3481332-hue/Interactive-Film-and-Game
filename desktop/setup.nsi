@@ -22,6 +22,10 @@ BrandingText "云海圣城  ·  互动电影"
 Section
  SetOutPath "$INSTDIR"
  File "..\artifacts\CloudSanctuary.exe"
+ File "..\artifacts\lib\net462\Microsoft.Web.WebView2.Core.dll"
+ File "..\artifacts\lib\net462\Microsoft.Web.WebView2.WinForms.dll"
+ File "..\artifacts\build\native\x64\WebView2Loader.dll"
+ File /oname=WebView2.LICENSE.txt "..\artifacts\LICENSE.txt"
  File "..\artifacts\access.key"
  File "..\artifacts\node.LICENSE.txt"
  File /oname=runtime.exe "${NODE}"
@@ -39,6 +43,7 @@ Section
  File "..\dist\lucide.LICENSE.txt"
  SetOutPath "$INSTDIR\media"
  SetCompress off
+ File "..\dist\media\cloudview.jpg"
  File "..\dist\media\cloudhold.mp4"
  File "..\dist\media\touch1.mp4"
  File "..\dist\media\touch2.mp4"
@@ -50,8 +55,9 @@ Section
  IfSilent done
  CreateShortCut "$DESKTOP\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe"
  CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe"
+ CreateShortCut "$SMPROGRAMS\云海圣城（浏览器版）.lnk" "$INSTDIR\CloudSanctuary.exe" "--browser"
  WriteRegStr HKCU "${UNINST}" "DisplayName" "${APP}"
- WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.0.0"
+ WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.0"
  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  done:
 SectionEnd
@@ -60,9 +66,14 @@ Section "Uninstall"
  IfSilent files
  Delete "$DESKTOP\云海圣城.lnk"
  Delete "$SMPROGRAMS\云海圣城.lnk"
+ Delete "$SMPROGRAMS\云海圣城（浏览器版）.lnk"
  DeleteRegKey HKCU "${UNINST}"
  files:
  Delete "$INSTDIR\CloudSanctuary.exe"
+ Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
+ Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
+ Delete "$INSTDIR\WebView2Loader.dll"
+ Delete "$INSTDIR\WebView2.LICENSE.txt"
  Delete "$INSTDIR\Uninstall.exe"
  Delete "$INSTDIR\runtime.exe"
  Delete "$INSTDIR\access.key"
@@ -80,6 +91,7 @@ Section "Uninstall"
  Delete "$INSTDIR\lucide.min.js"
  Delete "$INSTDIR\lucide.LICENSE.txt"
  Delete "$INSTDIR\media\cloudhold.mp4"
+ Delete "$INSTDIR\media\cloudview.jpg"
  Delete "$INSTDIR\media\touch1.mp4"
  Delete "$INSTDIR\media\touch2.mp4"
  Delete "$INSTDIR\media\touch3.mp4"

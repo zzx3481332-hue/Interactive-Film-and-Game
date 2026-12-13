@@ -1,5 +1,5 @@
 import './fx.mjs'
-import {hold,checkpoint,stageSize,voices,chapters,chapterAt,eyeOpen} from './hold-story.mjs'
+import {hold,checkpoint,stageSize,voices,chapters,chapterAt,eyeOpen,rescueLength,validLength} from './hold-story.mjs'
 import {playerKey} from './rail.mjs'
 import {narrator,blink,eyelid,modelPicker} from './hold-effects.mjs'
 
@@ -21,7 +21,7 @@ const reel=playerKey((name,fallback)=>{
  catch{return read(name,fallback)}
 },save)
 save('reel',reel)
-const resume=read('progress',null)
+let resume=read('progress',null)
 let mode,touched=false,nextTimer,drag,source
 function enter(value){
  mode=game.dataset.mode=value
@@ -72,13 +72,32 @@ $('sound').onclick=()=>{
  if(movie.muted)window.speechSynthesis?.cancel()
  icon('sound',movie.muted?'volume-x':'volume-2',movie.muted?'开启声音':'静音')
 }
+// In the installed player the host owns the window. The web edition uses
+// the browser fullscreen API and preserves its own exit affordance.
+const nativeWindow=installed&&window.chrome?.webview
+let expanded=false
+function fullIcon(active){
+ expanded=active
+ icon('full',active?'minimize':'maximize',active?'退出全屏':'全屏')
+}
+if(nativeWindow){
+ nativeWindow.addEventListener('message',({data})=>fullIcon(data==='fullscreen'))
+ window.addEventListener('keydown',e=>{
+  if(expanded&&e.key==='Escape'&&!e.isComposing){
+   e.preventDefault()
+   e.stopImmediatePropagation()
+   nativeWindow.postMessage('windowed')
+  }
+ },true)
+}
 $('full').onclick=async()=>{
+ if(nativeWindow)return nativeWindow.postMessage(expanded?'windowed':'fullscreen')
  try{
   if(document.fullscreenElement)await document.exitFullscreen()
   else await game.requestFullscreen()
  }catch{notify('此浏览器暂不支持全屏')}
 }
-document.onfullscreenchange=()=>icon('full',document.fullscreenElement?'minimize':'maximize',document.fullscreenElement?'退出全屏':'全屏')
+document.onfullscreenchange=()=>fullIcon(!!document.fullscreenElement)
 window.lucide?.createIcons()
 let noticeTimer
 function notify(text){
@@ -107,9 +126,10 @@ function playMovie(){
 // A hotspot loops to 849. A story clip, including a legacy loop, exits
 // through the next chapter. Keep the outgoing image until its successor plays.
 const closedAt=41.12
-let queue=[],opening=false,prepareTimer
+let queue=[],prepareTimer
 function closeOnTake(){
- return queue[0]?.joinTime===hold.time&&queue[1]?.frame.time!==hold.time
+ // Only the last legacy take closes before the cut to the master.
+ return queue.length===1&&queue[0].joinTime===hold.time
 }
 function joinPoint(){
  return queue.at(-1)?.joinTime===hold.time?closedAt:hold.join
@@ -153,9 +173,10 @@ for(const video of [take,standby]){
    freeze()
   }else if(mode==='branch'){
    clearTimeout(prepareTimer)
-   opening=closeOnTake()
-   if(opening)eyelid($('lids'),0)
-   if(queue.length===1)return showFinal(joinPoint())
+   if(queue.length===1){
+    if(closeOnTake())eyelid($('lids'),0)
+    return showFinal(joinPoint())
+   }
    queue.shift()
    const previous=take
    take=standby
@@ -186,13 +207,14 @@ function showFinal(start){
 }
 $('finish').onclick=()=>showFinal(hold.fall)
 $('skipBroken').onclick=()=>showFinal(hold.join)
-$('restart').onclick=()=>location.reload()
+$('restart').onclick=()=>{
+ try{sessionStorage.setItem(key+'replay','1')}catch{}
+ location.reload()
+}
 $('refresh').onclick=()=>loadShelf(true)
 modelPicker({$,selected:read('model',voices[0]),save})
 const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
-const round=resume?.round||id()
-const talk=narrator({$,movie,post,reel,round,read,save,notify,stop:()=>clearTimeout(nextTimer),resume:schedule,
- scene:()=>mode==='branch'?hold.fall:movie.currentTime})
+let round,talk
 const chapterButtons=new Map()
 let currentChapter
 for(const chapter of chapters){
@@ -236,7 +258,6 @@ function stopPlayback(){
  take.pause()
  clearTimeout(prepareTimer)
  standby.classList.remove('playing')
- opening=false
  queue=[]
  $('lids').hidden=true
  source=null
@@ -251,8 +272,8 @@ function jump(chapter){
  else{
   movie.currentTime=chapter.start
   const final=chapter.key==='rescue'
-  save('progress',{stage:final?'final':'intro',round})
   enter(final?'final':'film')
+  rememberPosition()
   playMovie()
  }
  syncChapter()
@@ -272,7 +293,7 @@ function togglePlayback(){
  }else{
   active.pause()
   $('pauseMenu').hidden=false
-  if(!touched&&mode==='film')save('progress',{stage:'intro',round})
+  rememberPosition()
  }
 }
 // The video layers ignore pointer events. Only a tap on the bare player
@@ -348,14 +369,8 @@ function freeze(){
 }
 function clock(){
  syncChapter()
- if(mode==='branch'&&take.classList.contains('playing')){
-  // Drive both halves with decoded media time so pauses also pause the blink.
-  if(opening){
-   eyelid($('lids'),eyeOpen(41.32+take.currentTime))
-   if(take.currentTime>=.46)opening=false
-  }else if(closeOnTake()&&take.duration-take.currentTime<=.41){
-   eyelid($('lids'),eyeOpen(41.05-(take.duration-take.currentTime)))
-  }
+ if(mode==='branch'&&closeOnTake()&&take.classList.contains('playing')&&take.duration-take.currentTime<=.41){
+  eyelid($('lids'),eyeOpen(41.05-(take.duration-take.currentTime)))
  }
  if(mode==='film'){
   const stop=checkpoint(movie.currentTime,touched)
@@ -375,6 +390,36 @@ movie.onended=()=>{
 }
 
 const panel=$('panel'),idea=$('idea'),status=$('status')
+const seconds=$('seconds')
+seconds.min=rescueLength.min
+seconds.max=rescueLength.max
+$('shortest').textContent=seconds.min+' 秒'
+$('longest').textContent=seconds.max+' 秒'
+function syncDuration(){
+ const value=seconds.valueAsNumber
+ $('secondsLabel').value=value+' 秒'
+ seconds.setAttribute('aria-valuetext',value+' 秒')
+ seconds.style.setProperty('--level',(100*(value-rescueLength.min)/(rescueLength.max-rescueLength.min))+'%')
+}
+seconds.oninput=()=>{
+ syncDuration()
+ if(mode==='rescue'&&!idea.readOnly)persist('rescue')
+}
+// Dialog backdrop clicks target the dialog too. Require a tap outside on
+// both ends, so releasing a slider or selecting text never skips a scene.
+function outside(e){
+ const r=panel.getBoundingClientRect()
+ return e.target===panel&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)
+}
+let backdrop
+panel.onpointerdown=e=>{backdrop=e.isPrimary&&e.button===0&&outside(e)?e:null}
+panel.onpointercancel=()=>{backdrop=null}
+panel.onclick=e=>{
+ const down=backdrop
+ backdrop=null
+ if(down&&outside(e)&&Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<8)showFinal(hold.fall)
+}
+$('skipHint').onclick=()=>showFinal(hold.fall)
 let progress,pollTimer,querying=false,confirmed=!!resume?.confirmed
 let videoLeft
 function budget(balance){
@@ -395,7 +440,7 @@ function budget(balance){
  }
 }
 function persist(stage){
- progress={stage,round,run:progress?.run||id(),prompt:idea.value,confirmed,manual:!$('backToHold').hidden}
+ progress={stage,round,run:progress?.run||id(),prompt:idea.value,duration:seconds.valueAsNumber,confirmed,manual:!$('backToHold').hidden}
  save('progress',progress)
 }
 panel.oncancel=e=>{
@@ -416,6 +461,8 @@ function rescue(restored=null,manual=restored?.manual){
  $('backToHold').hidden=!manual
  progress=restored
  idea.value=progress?.prompt||''
+ seconds.value=validLength(progress?.duration)?progress.duration:rescueLength.min
+ syncDuration()
  if(progress?.stage==='pending'){
   waiting()
   lookup()
@@ -430,6 +477,8 @@ function edit(message=''){
  persist('rescue')
  status.textContent=message
  idea.readOnly=false
+ seconds.disabled=false
+ $('skipHint').textContent='点击表单外任意位置即可跳过，继续主线'
  $('heading').textContent='谁来接住他？'
  $('generate').hidden=$('cost').hidden=false
  $('check').hidden=$('edit').hidden=$('confirm').hidden=true
@@ -451,7 +500,8 @@ $('studio').onsubmit=e=>{
  idea.readOnly=true
  $('finish').hidden=$('generate').hidden=$('cost').hidden=$('saved').hidden=true
  $('edit').hidden=$('confirm').hidden=false
- status.textContent='确认后按实际用量计费，完成后自动放映并接回主线。'
+ seconds.disabled=true
+ status.textContent='生成 '+progress.duration+' 秒视频，确认后按实际用量计费。完成后自动放映并接回主线。'
  $('confirm').focus()
 }
 function waiting(){
@@ -462,6 +512,8 @@ function waiting(){
  $('finish').hidden=false
  idea.readOnly=true
  $('heading').textContent='支线生成中'
+ seconds.disabled=true
+ $('skipHint').textContent='点击表单外任意位置即可跳过，已提交的任务将在后台继续'
  status.textContent='完成后自动放映。也可先看结局，片尾再查询支线。'
  $('check').hidden=$('generate').hidden=$('edit').hidden=$('confirm').hidden=$('saved').hidden=$('cost').hidden=true
  idea.oninput()
@@ -500,7 +552,7 @@ $('confirm').onclick=async()=>{
  waiting()
  try{
   const job=await post('render',{kind:'video',state:{film:'hold',time:hold.fall},frame:{src:hold.src,time:hold.fall},
-   run:progress.run,reel,confirm:true,prompt:progress.prompt.trim()})
+   run:progress.run,reel,confirm:true,prompt:progress.prompt.trim(),duration:progress.duration})
   handle(job)
   loadShelf()
  }catch(err){
@@ -599,10 +651,35 @@ function renderShelf(jobs,report=false){
  if(mode!=='waiting'&&$('clips').querySelector('[data-status=pending]'))shelfTimer=setTimeout(loadShelf,9000)
  if(report&&mode==='end')notify(pending?'还有支线等待回执':shelf.childElementCount?'可回放已完成的支线':failed?'支线生成失败，未重新提交':'还没有可播放的支线')
 }
+// Only the master owns the playback cursor. Drafts, receipts and frozen
+// hotspots have their own checkpoints and must survive a visit to the menu.
+function rememberPosition(){
+ if(!['film','final'].includes(mode)||movie.ended)return
+ const time=movie.currentTime
+ if(time>0&&time<hold.duration)save('progress',{stage:mode==='film'?'intro':'final',time,touched,round})
+}
+window.addEventListener('pagehide',rememberPosition)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)rememberPosition()})
+let savedSecond=-1
+movie.addEventListener('timeupdate',()=>{
+ const second=Math.floor(movie.currentTime)
+ if(second!==savedSecond&&second>=1){
+  savedSecond=second
+  rememberPosition()
+ }
+})
 function init(){
- if(resume?.stage==='final'){
+ if(Number.isFinite(resume?.time)&&resume.time>0&&resume.time<hold.duration&&
+    ((resume.stage==='intro'&&resume.time<hold.fall)||(resume.stage==='final'&&resume.time>=hold.join))){
   loadShelf()
-  showFinal(resume.start===hold.join?hold.join:hold.fall)
+  touched=!!resume.touched
+  movie.currentTime=resume.time
+  enter(resume.stage==='final'?'final':'film')
+  playMovie()
+ }
+ else if(resume?.stage==='final'){
+  loadShelf()
+  showFinal([hold.join,closedAt].includes(resume.start)?resume.start:hold.fall)
  }
  else if(resume?.stage==='rescue'||resume?.stage==='pending')rescue(resume)
  else{
@@ -612,5 +689,43 @@ function init(){
  }
  clock()
 }
-if(movie.readyState) init()
-else movie.addEventListener('loadedmetadata',init,{once:true})
+function startGame(fresh=false){
+ if(mode!=='title')return
+ mode='loading'
+ $('startGame').disabled=$('fromStart').disabled=true
+ if(fresh){
+  resume=null
+  confirmed=false
+  save('progress',null)
+ }
+ round=resume?.round||id()
+ talk=narrator({$,movie,post,reel,round,read,save,notify,stop:()=>clearTimeout(nextTimer),resume:schedule,
+  scene:()=>mode==='branch'?hold.fall:movie.currentTime})
+ const ready=()=>{
+  $('titleScreen').hidden=true
+  $('depth').classList.remove('on')
+  init()
+ }
+ if(movie.readyState)ready()
+ else movie.addEventListener('loadedmetadata',ready,{once:true})
+}
+mode='title'
+$('depth').classList.add('on')
+if(resume){
+ $('startGame').querySelector('span').textContent='继续游戏'
+ const current=resume.stage==='final'?chapters.at(-1):chapterAt(resume.stage==='intro'?resume.time||0:hold.time)
+ $('checkpoint').querySelector('span').textContent=current?.title||'云海失重'
+ $('checkpoint').hidden=false
+}
+$('startGame').onclick=()=>startGame()
+$('fromStart').onclick=()=>startGame(true)
+$('startGame').disabled=false
+addEventListener('keydown',e=>{
+ if(mode==='title'&&!e.repeat&&e.key==='Enter'&&e.target===document.body)startGame()
+})
+try{
+ if(sessionStorage.getItem(key+'replay')){
+  sessionStorage.removeItem(key+'replay')
+  startGame(true)
+ }
+}catch{}

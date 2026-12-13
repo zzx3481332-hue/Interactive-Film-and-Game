@@ -9,7 +9,25 @@
 <script type="module" src="hold.mjs"></script>
 </head>
 <body>
-<main id="game" data-mode="intro">
+<main id="game" data-mode="title">
+ <section id="titleScreen" aria-labelledby="gameName">
+  <img id="vista" src="media/cloudview.jpg" alt="" fetchpriority="high" draggable="false">
+  <div class="title-art">
+   <div class="emblem" aria-hidden="true">
+    <svg viewBox="0 0 100 64">
+     <path d="M50 1l2 7 4 2-4 2-2 7-2-7-4-2 4-2z" fill="currentColor"/>
+     <path d="M14 41a38 38 0 0 1 26-27m20 0a38 38 0 0 1 26 27M28 32a26 26 0 0 1 14-9m16 0a26 26 0 0 1 14 9"/>
+     <use href="#lotus" x="20" y="18" width="60" height="44" transform="translate(-7 0) scale(1.36 1.36)"/>
+    </svg>
+   </div>
+   <h1 id="gameName">云海圣城</h1>
+   <div class="title-sub" lang="en">Cloud Sanctuary</div>
+   <div class="title-actions">
+    <button id="startGame" class="gold" disabled><i data-lucide="play" aria-hidden="true"></i><span>开始游戏</span></button>
+    <div id="checkpoint" hidden><img src="media/reel.svg" alt=""><span></span><button id="fromStart">从头开始</button></div>
+   </div>
+  </div>
+ </section>
  <div id="stage">
   <video id="master" playsinline muted preload="auto" src="media/cloudhold.mp4"></video>
   <video id="take" playsinline preload="auto"></video>
@@ -84,7 +102,7 @@
    <button id="refresh"><i data-lucide="refresh-cw"></i>查询支线</button>
   </section>
  </footer>
- <dialog id="panel" aria-labelledby="heading" aria-describedby="status">
+ <dialog id="panel" aria-labelledby="heading" aria-describedby="status skipHint">
   <header><svg viewBox="0 0 44 32" aria-hidden="true"><path id="lotus" d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>云海失重 <b></b> AI 支线
    <button type="button" id="backToHold" aria-label="返回断桥" title="返回断桥" hidden><i data-lucide="x"></i></button>
   </header>
@@ -92,7 +110,12 @@
   <form id="studio">
    <div id="field">
     <textarea id="idea" maxlength="500" rows="3" required aria-label="救援分镜" placeholder="写一个名字，或描述他被救起的瞬间…" autofocus></textarea>
-    <div class="meta"><span><img src="media/reel.svg" alt=""><strong>Seedance 2.5</strong> · 1080P · 4 秒</span><span id="count">0 / 500</span></div>
+    <div class="meta"><span><img src="media/reel.svg" alt=""><strong>Seedance 2.5</strong> · 1080P</span><span id="count">0 / 500</span></div>
+    <div id="timing">
+     <label for="seconds"><i data-lucide="timer"></i>生成时长</label>
+     <output id="secondsLabel" for="seconds"></output>
+     <div class="scale"><small id="shortest"></small><input id="seconds" type="range" step="1"><small id="longest"></small></div>
+    </div>
    </div>
    <p id="status" role="status" aria-live="polite"></p>
    <div class="action">
@@ -105,6 +128,7 @@
   </form>
   <div id="saved" class="shelf" aria-label="已生成的救援支线"></div>
   <button id="finish" type="button" hidden><i data-lucide="play"></i>继续主线</button>
+  <button id="skipHint" type="button"></button>
  </dialog>
 </main>
 </body>

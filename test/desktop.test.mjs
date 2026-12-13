@@ -16,8 +16,10 @@ fs.mkdirSync(path.dirname(file))
 fs.writeFileSync(file,JSON.stringify({story:1,video:1,assets:[]}))
 const nativeFetch=global.fetch
 const upstream=[]
+let requestVideo
 global.fetch=async(url,init)=>{
  upstream.push(new URL(url).hostname)
+ if(url.includes('video/generations'))requestVideo=JSON.parse(init.body)
  if(url.includes('chat/completions'))return Response.json({choices:[{message:{content:JSON.stringify({line:'风吹过云海。'})}}]})
  return Response.json({error:{code:'test'}},{status:400})
 }
@@ -49,7 +51,11 @@ test('desktop pass scopes, persistent shared quota, confirmation and duplicate t
  assert.equal((await request('api/render',video)).status,400)
  assert.deepEqual((await info()).balance,{story:0,video:1})
  if(fs.existsSync('dist/media/cloudhold.mp4')){
-  const confirmed={...video,confirm:true}
+  const confirmed={...video,confirm:true,duration:30}
+  for(const duration of [0,3,31,6.5,null,'7']){
+   assert.equal((await request('api/render',{...confirmed,duration})).status,400)
+  }
+  assert.equal((await info()).balance.video,1)
   const first=await request('api/render',confirmed)
   assert.equal(first.status,202)
   const id=(await first.json()).id
@@ -58,6 +64,9 @@ test('desktop pass scopes, persistent shared quota, confirmation and duplicate t
   assert.deepEqual((await info()).balance,{story:0,video:0})
   for(let i=0;i<200&&(await info()).branches[0].status==='pending';i++)await new Promise(r=>setTimeout(r,100))
   assert.deepEqual(upstream,['www.anyfast.ai','www.anyfast.com.cn'])
+  assert.equal(requestVideo.duration,30)
+  assert.match(requestVideo.content[0].text,/30 秒/)
+  assert.deepEqual(requestVideo.content.slice(1).map(c=>c.role),['first_frame','last_frame'])
   assert.equal((await request('api/branches',{reel:'c'.repeat(32)})).status,200)
   assert.equal((await (await request('api/branches',{reel:'c'.repeat(32)})).json()).branches.length,0)
  }

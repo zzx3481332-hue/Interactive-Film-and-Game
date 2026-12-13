@@ -1,5 +1,9 @@
 export const voices=['gpt-5.4-mini','gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol']
 export const turnLimit=20
+export const rescueLength={min:4,max:30}
+export function validLength(seconds){
+ return Number.isInteger(seconds)&&seconds>=rescueLength.min&&seconds<=rescueLength.max
+}
 export const hold={
  videoModel:'seedance-2.5',
  src:'media/cloudhold.mp4',time:849/24,duration:1113/24,

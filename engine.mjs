@@ -75,17 +75,21 @@ export function mediaURL(raw){
  if(u.protocol!=='https:'||u.username||u.password||u.port||isIP(u.hostname)||u.hostname.includes(':')||!u.hostname.includes('.')||/\.(local|internal|localhost)$/.test(u.hostname))throw Error('unsafe_media')
  return u
 }
+export async function mediaStream(raw,timeout=90000){
+  const url=mediaURL(raw)
+  const ips=await dns(url.hostname,{all:true,family:4})
+  if(!ips.length||ips.some(x=>/^(0|10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(x.address)))throw Error('unsafe_media')
+  const r=await fetch(url,{signal:AbortSignal.timeout(timeout),redirect:'error'})
+  if(!r.ok)throw Error('download_'+r.status)
+  return r.body
+}
 export async function materialize(data,type){
  let b
  if(data.b64)b=Buffer.from(data.b64,'base64')
  else {
-  const url=mediaURL(data.url)
-  const ips=await dns(url.hostname,{all:true,family:4})
-  if(!ips.length||ips.some(x=>/^(0|10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(x.address)))throw Error('unsafe_media')
-  const r=await fetch(url,{signal:AbortSignal.timeout(90000),redirect:'error'})
-  if(!r.ok)throw Error('download_'+r.status)
+  const body=await mediaStream(data.url)
   let size=0;const chunks=[]
-  for await(const piece of r.body){size+=piece.length;if(size>40000000)throw Error('size');chunks.push(piece)}
+  for await(const piece of body){size+=piece.length;if(size>40000000)throw Error('size');chunks.push(piece)}
   b=Buffer.concat(chunks)
  }
  if(b.length<1000||(type==='video'?b.toString('ascii',4,8)!=='ftyp':!['89504e47','ffd8ff','52494646'].some(p=>b.subarray(0,4).toString('hex').startsWith(p))))throw Error('invalid_media')
@@ -97,9 +101,9 @@ const heldCast='云海圣城。青年黑卷发、红色额印、薄须、金臂�
 export function cloudPrompt(prompt,route){
  if(route.film==='hold'){
   const idea=clean(prompt,500)
-  return [heldCast,'四秒写实电影一镜到底。从参考首帧直俯云海、青年刚坠入云层的瞬间接拍。保持下坠速度、云层方向和逆光。',
+  return [heldCast,(route.duration??4)+' 秒写实电影一镜到底。从参考首帧直俯云海、青年刚坠入云层的瞬间接拍。保持下坠速度、云层方向和逆光。',
    isName(idea)?'名为「'+idea+'」的救援者追入云中，接住青年。':'中段紧随人物，呈现这个具体的救援动作：'+idea,
-   '救援减缓坠势，保持灯在手中。第三秒镜头顺势转入青年视角，雾气漫过眼前，云雾完全遮挡人物，严格对齐参考尾帧的云纹、亮度、方向与构图。随后由主片接管。不要提前出现金翼坐骑、黑屏、桥面、文字、界面或水印。'].join('\n')
+   '救援减缓坠势，保持灯在手中。最后两秒镜头顺势转入青年视角，雾气漫过眼前，云雾完全遮挡人物，严格对齐参考尾帧的云纹、亮度、方向与构图。随后由主片接管。不要提前出现金翼坐骑、黑屏、桥面、文字、界面或水印。'].join('\n')
  }
  const key=route.from||'fall'
  const lotusCast=route.film==='lotus'?direction(key,prompt):''
