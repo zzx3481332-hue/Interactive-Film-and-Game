@@ -4,7 +4,7 @@ import path from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash,timingSafeEqual} from 'node:crypto'
 import {cueAt,holdAt,titleFor} from './dist/cloud-story.mjs'
-import {at,route as lotusRoute,branchTitle} from './dist/six-story.mjs'
+import {at,route as lotusRoute,branchTitle,rescueWindow} from './dist/six-story.mjs'
 import {routeFor} from './dist/threads.mjs'
 import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
@@ -87,6 +87,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     }
     if(p==='api/render'){
      const {kind}=body
+     if(body.rescue!==undefined&&(body.rescue!==true||kind!=='video'||s.film!=='lotus'||s.time!==rescueWindow.start))return json(400,{})
      if(!['image','video'].includes(kind)||body.confirm!==true||!clean(body.prompt,500))return json(400,{})
      if(!process.env[kind==='image'?'STORY_KEY':'VIDEO_KEY'])return json(503,{})
      if(kind==='video'){
@@ -94,8 +95,8 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const six=s.film==='lotus'
       if(six?(!reel||body.frame?.src!=='media/lotus.mp4'||body.frame.time!==s.time):body.frame?.src==='media/lotus.mp4')return json(400,{})
       if(s.film==='sanctuary'&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
-      const route=six?{film:'lotus',...lotusRoute(s.time)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
-      const job=begin(kind,(s.film?cloudPrompt:videoDirection)(label,route),body.frame)
+      const route=six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
+      const job=begin(kind,(s.film?cloudPrompt:videoDirection)(label,route),body.frame,route.joinTime)
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
       if(s.film)entry.title=(six?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)
@@ -114,7 +115,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
    if(p==='api/info')return json(200,{story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
    if(p.startsWith('api/job/')){const j=readJob(p.slice(8));return j?json(200,visible(j)):json(404,{})}
    if(/^art\/(sample|[0-9a-f]{32})\.(mp4|jpg|png|webp)$/.test(p))return sendFile(req,res,path.join(data,p.slice(4)))
-   if(p===''||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))
+   if(p===''||p==='media/shiva.png'||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))
    json(404,{})
   }catch(e){if(!res.headersSent)json(e.message==='busy'||e.message==='limit'?429:502,{error:['busy','limit'].includes(e.message)?e.message:'provider'})}
  })

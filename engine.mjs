@@ -1,4 +1,5 @@
 import {clean,context,intents} from './dist/world.mjs'
+import {isName} from './dist/six-story.mjs'
 import {isIP} from 'node:net'
 import {lookup as dns} from 'node:dns/promises'
 export const models={story:'gpt-5.4-mini',image:'gemini-3.1-flash-image-preview',video:'seedance-2.0'}
@@ -49,9 +50,10 @@ export function videoDirection(prompt,route){
  ].join('\n')
 }
 const endpoint='/v1/video/generations'
-export async function submitVideo(prompt,send=api,firstFrame='',duration=4){
+export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame=''){
  const content=[{type:'text',text:prompt}]
  if(firstFrame)content.push({type:'image_url',image_url:{url:firstFrame},role:'first_frame'})
+ if(lastFrame)content.push({type:'image_url',image_url:{url:lastFrame},role:'last_frame'})
  const j=await send(endpoint,{model:models.video,content,ratio:'16:9',resolution:'1080p',duration,generate_audio:false,watermark:false},'video')
  const id=j.task_id||j.id||j.data?.task_id||j.data?.id
  if(!id||!/^[\w.-]{2,180}$/.test(id))throw Error('missing_id')
@@ -86,8 +88,15 @@ export async function materialize(data,type){
  return b
 }
 const cityBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，怀抱燃烧的金色莲花油灯。守卫骑白羽飞象追捕，湿婆骑白牛南迪降临，跨云石桥断裂。青年将坠时凝时。'
-const lotusBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，手持燃烧的金色莲花灯。白翼飞象、白牛南迪、金鹰迦楼罗。保持同一青年和灯，不额外添加人物。'
+const lotusCast='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，手持燃烧的金色莲花灯。白翼飞象、白牛南迪、金鹰迦楼罗。保持同一青年和灯。'
+const lotusBible=lotusCast+'不额外添加人物。'
 export function cloudPrompt(prompt,route){
+ if(route.film==='lotus'&&route.joinTime){
+  const idea=clean(prompt,500)
+  return [lotusCast,'写实电影，四秒一镜到底。紧跟首帧翻滚下坠的青年，保持光向、衣物和运动惯性。',
+   isName(idea)?'救援者名为「'+idea+'」，从云下掠入，稳稳托住青年。':'中段实现这段救援：'+idea,
+   '第三秒起减缓下坠，镜头随人物转平。'+route.cue+'救援者若不是金鹰则顺势离开画面。严格贴合尾帧的姿态、飞行方向、构图及云层亮度。无跳切、字幕、水印。'].join('\n')
+ }
  return [route.film==='lotus'?lotusBible:cityBible,'写实奇幻电影四秒连贯运镜，延续首帧、人物面貌、道具和光向。前段只预演观众的干预：'+clean(prompt,500),
   '结尾转向主线：'+route.cue+' 这是可能性而非结局。不要字幕、界面、标题、现代物件或水印。'].join('\n')
 }

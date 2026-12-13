@@ -62,7 +62,12 @@ export async function sourceFrame(frame){
 export function renderID(kind,prompt,frame){
  return createHash('sha256').update(JSON.stringify([kind,prompt,frame?.src,frame?.time])).digest('hex').slice(0,32)
 }
-export function begin(kind,prompt,frame){
+export async function submitShot(prompt,frame,joinTime,send){
+ const first=frame?await sourceFrame(frame):''
+ const last=joinTime?await sourceFrame({src:frame.src,time:joinTime}):''
+ return submitVideo(prompt,send,first,4,last)
+}
+export function begin(kind,prompt,frame,joinTime){
  if(frame)sourceFile(frame)
  const id=renderID(kind,prompt,frame)
  const prior=readJob(id)
@@ -74,7 +79,7 @@ export function begin(kind,prompt,frame){
  ;(async()=>{
   try{
    if(kind==='image')await finish(j,await makeImage(prompt))
-   else {j.upstream=await submitVideo(prompt,undefined,frame?await sourceFrame(frame):'');save(j);await poll(j)}
+   else {j.upstream=await submitShot(prompt,frame,joinTime);save(j);await poll(j)}
   }catch(e){console.warn('create',j.id,e.name);save({...j,status:/^provider_4/.test(e.message)?'failed':'uncertain'})}
  })()
  return visible(j)

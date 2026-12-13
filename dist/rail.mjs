@@ -1,7 +1,7 @@
 import {places} from './world.mjs'
 
 const $=id=>document.getElementById(id)
-export function timeline({read,save,steps,choose,create,seek,unlocked}){
+export function timeline({read,save,steps,choose,create,seek,unlocked,compact=false,paint}){
  let open=read('rail',innerWidth>=900&&innerHeight>=600)
  function fold(){
   $('nodes').hidden=!open
@@ -23,19 +23,29 @@ export function timeline({read,save,steps,choose,create,seek,unlocked}){
     title.dataset.step=key;title.disabled=!unlocked(key)
     title.onclick=()=>seek(key)
    }
-   title.textContent=name;row.append(title)
+   if(paint)paint(name,title)
+   else title.textContent=name
+   row.append(title)
    const paths=document.createElement('div')
    for(const job of jobs.filter(j=>j.kind==='video'&&j.from===key)){
     const b=document.createElement('button')
     b.className='branch';b.title=job.label
     b.innerHTML='<i data-lucide="move-right"></i><span></span>'
-    b.lastChild.textContent=({pending:'制作中 · ',failed:'失败 · ',uncertain:'待核实 · '}[job.status]||'')+(job.title||job.label)
+    const title=job.title||job.label
+    b.lastChild.textContent=({pending:'制作中 · ',failed:'失败 · ',uncertain:'待核实 · '}[job.status]||'')+(compact?title.replace(name+' · ',''):title)
+    b.setAttribute('aria-label',title)
+    if(paint)paint(b.lastChild.textContent,b.lastChild)
     b.onclick=()=>choose(job)
     paths.append(b)
    }
    if(i===index&&allow){
     const b=document.createElement('button')
     b.id='fork';b.innerHTML='<i data-lucide="plus"></i>拍支线';b.onclick=create
+    if(compact){
+     b.lastChild.remove()
+     b.title=key==='fall'?'拍摄救援支线':'拍摄支线'
+     b.setAttribute('aria-label',b.title)
+    }
     paths.append(b)
    }
    row.append(paths);nodes.append(row)

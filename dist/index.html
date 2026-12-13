@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>云海圣城</title><link rel="stylesheet" href="style.css"><link rel="icon" href="media/reel.svg">
+<title>云海圣城</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="six.css"><link rel="icon" href="media/reel.svg">
 <script defer src="lucide.min.js"></script><script type="module" src="app.mjs"></script></head>
 <body>
 <main id="game">
 <div id="stage"><video id="movie" playsinline muted preload="auto"></video><img id="photo" alt="本次行动生成的新场景" hidden><canvas id="depth" aria-hidden="true"></canvas><div id="light"></div><canvas id="air" aria-hidden="true"></canvas></div>
+<div id="branchStatus" role="status" aria-atomic="true" hidden></div>
 <aside id="rail" aria-label="时间线" hidden>
  <button id="railToggle" aria-expanded="true" aria-controls="nodes"><i data-lucide="git-branch"></i>主线 <span id="progress"></span><i data-lucide="chevron-down"></i></button>
  <div id="nodes"></div>
@@ -16,6 +17,7 @@
  <div id="hint" hidden>轻触画面互动 · 回车对话</div>
  <nav id="actions" aria-label="互动" hidden>
   <button id="continue" hidden title="继续飞行"><i data-lucide="play"></i><span>继续飞行</span></button>
+  <button id="moves" hidden aria-expanded="false" aria-controls="decisions" title="选择行动"><i data-lucide="sparkles"></i><span>行动</span></button>
   <button id="map" data-dialog="worlds" aria-label="切换世界" title="切换世界"><i data-lucide="map-pin"></i><span id="place">悬空钢厂</span></button>
   <button id="compose" title="自由对话 · Enter" aria-label="自由对话"><i data-lucide="message-circle"></i><span>说话</span></button>
   <button id="pose" title="悬停取景" aria-label="悬停取景"><i data-lucide="camera"></i><span>取景</span></button>
@@ -52,10 +54,21 @@
  <form id="prompt" hidden><button type="button" id="foldPrompt" aria-label="收起对话" title="收起对话"><i data-lucide="chevron-down"></i></button><button type="button" id="voice" title="说出行动" aria-label="说出行动" hidden><i data-lucide="mic"></i></button><input id="act" aria-label="行动或对话" placeholder="说一句话，或做任何事…" maxlength="260" autocomplete="off"><button type="submit" disabled id="send" aria-label="发送行动"><i data-lucide="send"></i></button></form>
 </section>
 <button id="returnTrial" hidden>返回凝时</button>
+<button id="look" hidden aria-label="切换神殿第一视角" aria-pressed="false" title="切换神殿第一视角"><i data-lucide="eye"></i></button>
+<button id="flowOn" hidden><i data-lucide="play"></i>接着看</button>
 <div id="toast" role="status" hidden></div>
 </main>
 <dialog id="worlds"><h2>穿过时间裂隙</h2><p>三个世界，同一秒钟。随身物品会跟着你一起抵达。</p><div id="routes"></div></dialog>
 <dialog id="log"><h2>旅程记录</h2><p id="goal"></p><p id="source"></p><div id="memory"></div><button id="bag" hidden>查看莲花灯</button><h3>行动轨迹</h3><div id="events"></div><button id="clearDrafts" class="plain">清空输入草稿</button><button id="reset" class="plain">从头开始</button></dialog>
+<dialog id="rescue" aria-labelledby="rescueQuestion">
+ <form id="rescueForm">
+  <small><img width="14" height="14" src="media/reel.svg" alt="">拍摄支线 · <span class="place">云海失重</span></small>
+  <h2 id="rescueQuestion">谁来接住<span class="role">青年</span>？</h2>
+  <textarea id="rescueText" rows="2" aria-label="救援者的名字或救援方式" placeholder="写个名字，或描述怎么救他…" maxlength="500" required></textarea>
+  <p id="rescueCost"></p>
+  <div><button id="skipRescue" type="button">跳过</button><button id="rescueSubmit" type="submit" disabled>生成并继续 <i data-lucide="arrow-right"></i></button></div>
+ </form>
+</dialog>
 <dialog id="make"><h2>生成镜头</h2>
 <div id="draft"><label for="scene">分镜描述</label><output id="count" for="scene"></output><button id="restoreScene" title="还原本步分镜">还原分镜</button></div><textarea id="scene" rows="4" maxlength="500"></textarea>
 <div class="makeBtns"><button id="createImg"><i data-lucide="image"></i>生成 4K 图片</button><button id="createVid"><i data-lucide="film"></i>1080P · 4 秒</button></div>

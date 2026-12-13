@@ -5,7 +5,8 @@ import {freeze,release,canPose,focusUV,project,snapshot} from './depth.mjs'
 import {toggle,chime} from './fx.mjs'
 import {viewfinder} from './viewfinder.mjs'
 import * as cloud from './cloud-story.mjs'
-import {acts,at,options,decide,memory,ending,route,branchTitle,catchSpark} from './six-story.mjs'
+import {acts,at,options,decide,memory,ending,route,branchTitle,catchSpark,rescueWindow} from './six-story.mjs'
+import {temple} from './temple.mjs'
 import {timeline,mergeJobs,playerKey} from './rail.mjs'
 
 const $=id=>document.getElementById(id),game=$('game'),film=$('movie')
@@ -81,19 +82,18 @@ function targets(){
   }
  }
 }
-function caption(text){
- const line=$('line')
+function caption(text,line=$('line')){
  line.replaceChildren()
- for(const term of text.split(/(迦楼罗|飞象|湿婆|南迪|青年|神殿|圣城|石桥|云海|断桥|莲花灯|灯芯|灯火|红巾|白羽|金翼|白翼)/)){
+ for(const term of text.split(/(迦楼罗|飞象|湿婆|南迪|青年|神殿|圣城|石桥|云海|断桥|莲花灯|灯芯|灯火|红巾|白羽|金翼|白翼|东廊|西殿|南廊|北廊|星火|风帆)/)){
   if(!term)continue
   const span=document.createElement('span')
   if(/^(迦楼罗|飞象|湿婆|南迪|青年)$/.test(term))span.className='role'
-  if(/^(神殿|圣城|石桥|云海|断桥)$/.test(term))span.className='place'
-  if(/^(莲花灯|灯芯|灯火|红巾|白羽|金翼|白翼)$/.test(term))span.className='item'
+  if(/^(神殿|圣城|石桥|云海|断桥|东廊|西殿|南廊|北廊)$/.test(term))span.className='place'
+  if(/^(莲花灯|灯芯|灯火|红巾|白羽|金翼|白翼|星火|风帆)$/.test(term))span.className='item'
   span.textContent=term;line.append(span)
  }
 }
-const rail=timeline({read,save,steps:chapters,choose:review,create:studio,seek:jump,unlocked})
+const rail=timeline({read,save,steps:chapters,choose:review,create:studio,seek:jump,unlocked,compact:six,paint:six?caption:null})
 function choose(index,free){
  const a=act()
  const prior=pick()
@@ -105,24 +105,26 @@ function choose(index,free){
   entry.reward==='sail'?['wind','灯火风帆','三点星火在掌心连成一面透明的帆。坠入云海时张开它，金翼便能看见你。']:null
  if(!gift||prior?.label===entry.label)return show()
  $('giftName').innerHTML='<i data-lucide="'+gift[0]+'"></i>获得 · '+gift[1]
- $('lore').textContent=gift[2]
+ caption(gift[2],$('lore'))
  window.lucide?.createIcons({root:$('gift')})
  $('gift').addEventListener('close',show,{once:true})
  $('gift').showModal()
 }
 function choices(active){
  const box=$('decisions')
+ $('moves').setAttribute('aria-expanded',String(active))
  box.hidden=!active
  if(!active)return
  const a=act()
  box.replaceChildren(...options(a,path).map(([label],i)=>{
   const b=button(label,()=>choose(i))
+  const text=document.createElement('span');caption(label,text);b.replaceChildren(text)
   b.setAttribute('aria-pressed',String(pick()?.index===i))
   return b
  }))
 }
 function notice(s){
- $('toast').textContent=s;$('toast').hidden=false
+ caption(s,$('toast'));$('toast').hidden=false
  clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3300)
 }
 function button(label,fn){
@@ -149,7 +151,13 @@ function ui(next){
  $('points').hidden=!active
  if(active){seen=Math.max(seen,film.currentTime);save('seen',seen);targets()}
  if(six){
-  choices(active)
+  choices(false)
+  $('moves').hidden=!active
+  $('look').hidden=(!active&&next!=='temple')||current()!=='theft'||!canPose()
+  $('look').setAttribute('aria-pressed',String(next==='temple'))
+  if(next==='temple')$('bottom').append($('look'))
+  else if(active)$('continue').after($('look'))
+  $('flowOn').hidden=true
   if(active){save('resume',{time:clipTime(),held});game.dataset.shot=current()}
   if(next==='write'){$('act').value=read('text.'+current(),'');draft()}
  }
@@ -165,9 +173,8 @@ function ui(next){
  $('transcript').hidden=next==='photo'
  $('hint').hidden=!active
  $('hint').textContent=held?'拖动查看 · 点选目标预演':'拖动画面调整视角'
- if(six)$('hint').textContent='拖动看四周 · 选行动或按回车自由输入'
- if(six&&held&&current()==='bridge'&&sparks!==7)$('hint').textContent='触碰三点浮动的星火，织出风帆 · 也可直接选择'
- $('continue').querySelector('span').textContent=held?'继续主线':'继续'
+ if(six)$('hint').hidden=true
+ $('continue').querySelector('span').textContent=held&&!six?'继续主线':'继续'
  $('continue').title=held?'结束预演，继续主线':'继续'
  finder(next==='photo',held?'继续主线':'继续')
  updateRail()
@@ -201,7 +208,7 @@ function clock(){
  if(mode!=='film')return
  if(six){
   const a=acts[nextStop]
-  if(a&&film.currentTime>=a.stop)return seekSix(a.stop,true)
+  if(a&&film.currentTime>=a.stop)return seekSix(a.stop,true,false,a.key==='fall')
  }else if(!finale&&film.currentTime>=holdAt){
   held=true;film.pause()
   film.currentTime=holdAt
@@ -256,7 +263,7 @@ function dissolve(source){
   still.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-out'}).finished.then(()=>still.remove())
  }
 }
-function seekSix(time,isStop,fade=false){
+function seekSix(time,isStop,fade=false,offer=false){
  sparks=0
  const done=fade?dissolve(film):null
  ui('seeking');film.pause();release()
@@ -265,6 +272,7 @@ function seekSix(time,isStop,fade=false){
  nextStop=index+Number(isStop||time>=acts[index].stop)
  const arrive=()=>{
   freeze(film);ui('actions');line();done?.()
+  if(offer&&!jobs.some(j=>j.joinTime===rescueWindow.end&&j.status==='pending'))openRescue()
  }
  if(film.readyState>=2&&film.currentTime===time)return arrive()
  film.addEventListener('seeked',arrive,{once:true})
@@ -285,22 +293,67 @@ function jump(key){
  },{once:true})
  film.currentTime=stamps[key]
 }
-function playTrial(src){
+// Keep the suspended master intact until the player accepts the moving preview.
+function playTrial(src,{motion=false,join=false}={}){
  const v=preview=document.createElement('video')
  v.playsInline=true;v.muted=true;v.id='trialFilm'
  v.src=src
- v.onended=restore
+ const start=film.currentTime
+ const next=acts[nextStop]?.stop??48
+ const end=Math.min(start+1.55,next-.05,47.94)
+ const accept=()=>{
+  if(preview!==v)return
+  const time=join?rescueWindow.end:Math.max(start,Math.min(v.currentTime,end))
+  if(!join&&current()==='theft'&&!read('lamp',false)){
+   v.pause();v.onended=null;v.ontimeupdate=null;collect()
+   $('relic').addEventListener('close',accept,{once:true});return
+  }
+  const done=dissolve(v)
+  clearTrial();held=false;release();ui('seeking')
+  if(join)nextStop=acts.findIndex(a=>a.stop>time)
+  const resume=()=>{
+   save('resume',{time,held:false})
+   ui('film');game.dataset.shot=current();line()
+   done?.()
+   film.play().catch(()=>pause())
+  }
+  if(film.currentTime===time&&film.readyState>=2)return resume()
+  film.addEventListener('seeked',resume,{once:true})
+  film.currentTime=time
+ }
+ if(motion){
+  v.currentTime=start
+  v.playbackRate=.52
+  const check=()=>{
+   if(preview!==v)return
+   if(v.currentTime>=end)accept()
+   else v.requestVideoFrameCallback?.(check)
+  }
+  if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(check)
+  else v.ontimeupdate=check
+  $('flowOn').onclick=accept
+ }
+ v.onended=motion||join?accept:restore
  v.onerror=()=>{if(preview===v){restore();notice('支线读取失败，已回到原画面。')}}
- v.onplaying=()=>{v.classList.add('playing');$('line').textContent=''}
- $('stage').append(v)
+ v.onplaying=()=>{
+  if(preview!==v)return
+  v.classList.add('playing')
+  if(motion)$('flowOn').hidden=false
+  else $('line').textContent=''
+ }
+ $('light').before(v)
  v.play().catch(()=>{if(preview===v){restore();notice('这条支线暂时无法播放。')}})
+}
+function clearTrial(){
+ epoch++
+ preview?.pause();preview?.remove();preview=null
+ delete game.dataset.reaction
+ $('stage').getAnimations().forEach(a=>a.cancel())
+ target='青年';game.dataset.weather='clear';game.dataset.flow='normal'
 }
 function restore(){
  const done=dissolve(preview)
- epoch++
- preview?.pause();preview?.remove();preview=null
- $('stage').getAnimations().forEach(a=>a.cancel())
- target='青年';game.dataset.weather='clear';game.dataset.flow='normal'
+ clearTrial()
  if(!six){release();freeze(film)}
  if(six&&film.ended){ui('ending');caption(ending(path));done?.();return}
  ui('actions');line();done?.()
@@ -314,10 +367,16 @@ function simulate(entry,replay=false){
  if(!replay)remember(entry)
  ui('trial')
  caption(entry.line)
- $('change').textContent=entry.source
+ caption(entry.source||'',$('change'))
  game.dataset.weather=entry.effect==='light'?'dawn':entry.effect==='wing'?'snow':'clear'
  if(!six&&entry.effect==='wing'&&held){playTrial(whiteWing.asset);return}
  game.dataset.flow=entry.effect==='stone'?'reverse':'storm'
+ if(six){
+  game.dataset.reaction=entry.effect
+  chime(entry.effect==='stone'?'forge':entry.effect==='wind'?'forest':'city')
+  playTrial(film.currentSrc,{motion:true})
+  return
+ }
  const drift={wing:'scale(1.17) translateY(5%)',light:'scale(1.21) translate(-7%,4%)',stone:'scale(1.24) translate(8%,-4%)',wind:'scale(1.14) rotate(-3deg)'}[entry.effect]
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
  $('stage').animate([{transform:'none'},{transform:still?'none':drift},{transform:'none'}],{duration:4200,easing:'ease-in-out'})
@@ -393,11 +452,12 @@ function log(){
  for(const h of history){
   const b=button(h.label,()=>{$('log').close();simulate(h,true)})
   b.disabled=finale||mode!=='actions'||current()!==h.from
-  const note=document.createElement('small');note.textContent=h.line;b.append(note);$('events').append(b)
+  const note=document.createElement('small');caption(h.line,note);b.append(note);$('events').append(b)
  }
  $('log').showModal()
 }
 $('clearDrafts').onclick=()=>{
+ if(six)save('rescueDraft',null)
  $('act').value='';draft()
  for(const [id] of chapters){save('draft.'+id,null);save('idea.'+id,null);if(six)save('text.'+id,null)}
  $('log').close();notice('已清空草稿，试演记录保留。')
@@ -410,19 +470,25 @@ function review(job){
  $('make').close()
  const ready=job.status==='ready'
  $('follow').hidden=finale||mode==='ending'
- $('thread').querySelector('h2').textContent=job.title||titleFor(job.from,job.label)
- $('branchAt').textContent=(chapters.find(x=>x[0]===job.from)?.[1]||'支线')+' · '+Number(job.frame?.time||0).toFixed(2)+' 秒'
- $('branchLabel').textContent=job.label
- $('branchCue').textContent=ready?'播完回到当前暂停点。'+job.cue:'尚未取得成片，请查看任务状态，勿重复提交。'
+ caption(job.title||titleFor(job.from,job.label),$('thread').querySelector('h2'))
+ caption((chapters.find(x=>x[0]===job.from)?.[1]||'支线')+' · '+Number(job.frame?.time||0).toFixed(2)+' 秒',$('branchAt'))
+ const join=six&&job.from==='fall'&&job.to==='rescue'&&job.joinTime===rescueWindow.end
+ caption(job.label,$('branchLabel'))
+ caption(ready?'播完回到当前暂停点。'+job.cue:'尚未取得成片，请查看任务状态，勿重复提交。',$('branchCue'))
  $('watch').textContent='回看预演';$('watch').disabled=!ready
+ if(join){
+  $('follow').hidden=true
+  $('watch').textContent='观看并接入终幕'
+  if(ready)caption('救援结束后，跟随迦楼罗飞回圣城。',$('branchCue'))
+ }
  $('follow').textContent='带回分镜'
  $('follow').onclick=()=>{
-  $('thread').close();studio();$('scene').value=job.label;$('scene').oninput()
+  $('thread').close();studio(true);$('scene').value=job.label;$('scene').oninput()
  }
  $('watch').onclick=()=>{
   $('thread').close();ui('trial')
   $('line').textContent=''
-  playTrial(job.asset)
+  playTrial(job.asset,{join})
  }
  $('thread').showModal()
 }
@@ -433,10 +499,59 @@ function sync(){
  $('restoreScene').disabled=value===original
  $('createVid').disabled=submitting||!info.video||!value.trim()
 }
-function studio(){
+function syncRescue(){
+ $('rescueSubmit').disabled=submitting||!info.video||!$('rescueText').value.trim()
+ $('skipRescue').disabled=submitting
+ $('rescueText').readOnly=submitting
+ $('rescueCost').textContent=submitting?'正在提交…':info.video?'1080P · 4 秒 · 生成消耗额度':'未连接视频服务，可跳过继续主线。'
+}
+function openRescue(){
+ $('rescueText').value=read('rescueDraft','')
+ syncRescue()
+ $('rescue').showModal()
+}
+$('rescueText').oninput=()=>{
+ save('rescueDraft',$('rescueText').value);syncRescue()
+}
+$('skipRescue').onclick=()=>{$('rescue').close();proceed()}
+$('rescueForm').onsubmit=async e=>{
+ e.preventDefault()
+ if(submitting||$('rescueSubmit').disabled||mode!=='actions'||film.currentTime!==rescueWindow.start)return
+ const prompt=$('rescueText').value.trim()
+ if(!prompt)return
+ submitting=true;syncRescue()
+ const frame={src:'media/lotus.mp4',time:rescueWindow.start}
+ const request=api('render',{kind:'video',rescue:true,confirm:true,state:payload(),frame,prompt,reel})
+ $('rescue').close()
+ pending('支线提交中')
+ proceed()
+ try{
+  const job=await request
+  if(read('rescueDraft','').trim()===prompt)save('rescueDraft',null)
+  merge([job])
+  if(job.status==='ready')notice('支线已就绪，可从云海失重回看。')
+  if(job.status==='failed'||job.status==='uncertain')notice('已有相同记录，请在左侧查看状态。')
+ }catch(e){
+  notice(e.message+'，草稿已保存，请先核实支线状态。')
+  refresh()
+ }finally{
+  submitting=false;syncRescue();sync();showPending()
+ }
+}
+function pending(text){
+ if(!six)return
+ const el=$('branchStatus')
+ if(el.textContent!==text)el.textContent=text
+ el.hidden=!text
+}
+function showPending(){
+ if(!submitting)pending(jobs.some(j=>j.status==='pending')?'支线生成中':'')
+}
+function studio(ordinary=false){
+ if(six&&ordinary!==true&&film.currentTime===rescueWindow.start)return openRescue()
  original=read('idea.'+current(),six?act().voice:held?'让白羽飞象翻身接住青年，灯芯迎风摇晃。':$('line').textContent)
  $('scene').value=read('draft.'+current(),original)
- $('guide').textContent='支线收尾 · '+cueAt(six?clipTime():film.currentTime).cue
+ caption('支线收尾 · '+cueAt(six?clipTime():film.currentTime).cue,$('guide'))
  $('cost').textContent=info.video?'视频按使用额度计费，确认后提交。':'当前未连接视频生成服务。'
  sync();$('make').showModal()
 }
@@ -458,10 +573,13 @@ $('yes').onclick=async()=>{
   const job=await api('render',{kind:'video',confirm:true,state:payload(),frame,prompt:$('scene').value.trim(),reel})
   merge([job]);$('make').close();notice('支线已记录，点左侧箭头查看。')
  }catch(e){$('cost').textContent=e.message+'，请核实状态，勿重复提交。'}
- finally{submitting=false;sync()}
+ finally{submitting=false;sync();showPending()}
 }
 function merge(rows){
+ const finished=six&&rows.find(j=>j.status!=='pending'&&jobs.some(i=>i.id===j.id&&i.status==='pending'))
  jobs=mergeJobs(jobs,rows);for(const j of jobs)j.title??=titleFor(j.from,j.label);save('jobs',jobs);updateRail()
+ showPending()
+ if(finished)notice(({ready:'支线已就绪',failed:'支线生成失败',uncertain:'支线状态待核实'}[finished.status]||'支线已更新')+' · '+finished.title)
  $('jobs').replaceChildren()
  for(const j of jobs){
   const label={ready:'回看',failed:'失败',pending:'制作中',uncertain:'结果待核实'}[j.status]
@@ -477,7 +595,7 @@ async function refresh(){
 }
 merge([])
 refresh();setInterval(()=>{if(jobs.some(j=>j.status==='pending'))refresh()},6500)
-api('info').then(x=>{info=x;sync()}).catch(()=>notice('连接中断，可先体验本地预演。'))
+api('info').then(x=>{info=x;sync();if(six)syncRescue()}).catch(()=>notice('连接中断，可先体验本地预演。'))
 for(const dialog of document.querySelectorAll('dialog')){
  const b=button('',()=>dialog.close())
  b.innerHTML='<i data-lucide="x"></i>';b.className='close';b.setAttribute('aria-label','关闭');dialog.append(b)
@@ -511,6 +629,8 @@ addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
  if(e.key==='Escape'){
   if(['trial','waiting'].includes(mode))restore()
+  else if(mode==='temple')exitTemple()
+  else if(mode==='actions'&&!$('decisions').hidden)choices(false)
   else if(mode==='write'||mode==='photo')ui('actions')
   else if(mode==='actions'&&!held)proceed()
   return
@@ -529,8 +649,29 @@ $('compose').querySelector('span').textContent='干预'
 $('studio').title='拍摄支线'
 $('studio').setAttribute('aria-label','拍摄支线')
 window.lucide?.createIcons()
+let room
+function exitTemple(){
+ room?.close()
+ ui('actions');line()
+}
+function enterTemple(e){
+ if(mode!=='actions'||!six||current()!=='theft'||!canPose())return
+ try{
+  room??=temple($('stage'),text=>caption(text))
+  room.open(e)
+  ui('temple')
+  caption('湿婆神殿 · 拖动环顾')
+ }catch{notice('当前设备无法显示三维神殿。')}
+}
 if(six){
  game.dataset.edition='six'
+ // This player owns the Ctrl+wheel gesture, including native modal dialogs.
+ window.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false,capture:true})
+ $('moves').onclick=()=>choices($('decisions').hidden)
+ $('look').onclick=()=>mode==='temple'?exitTemple():enterTemple()
+ $('stage').addEventListener('pointermove',e=>{
+  if(e.isPrimary&&e.buttons===1&&down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>9)enterTemple(e)
+ },true)
  $('act').placeholder='告诉莲花灯，你想做什么…'
  $('compose').querySelector('span').textContent='说话'
  $('studio').firstElementChild.replaceWith($('library').querySelector('img').cloneNode())
@@ -541,5 +682,5 @@ ui('film');line();track()
 const resume=six&&read('resume',null)
 if(resume&&at(resume.time)){
  ui('seeking')
- film.addEventListener('loadedmetadata',()=>seekSix(resume.time,!!resume.held),{once:true})
+ film.addEventListener('loadedmetadata',()=>seekSix(resume.held?at(resume.time).stop:resume.time,!!resume.held),{once:true})
 }else film.play().catch(()=>{if(mode==='film')notice('点画面开始放映。')})

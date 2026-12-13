@@ -18,6 +18,9 @@ test('invalid time and cross-film submissions never reach a provider',async t=>{
  await new Promise(r=>service.listen(0,'127.0.0.1',r))
  t.after(()=>service.close())
  const url='http://127.0.0.1:'+service.address().port+'/'
+ const relief=await fetch(url+'media/shiva.png',{method:'HEAD'})
+ assert.equal(relief.status,200)
+ assert.equal(relief.headers.get('content-type'),'image/png')
  const request=body=>fetch(url+'api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const state={film:'lotus',time:45}
  const frame={src:'media/lotus.mp4',time:45}
@@ -30,7 +33,7 @@ test('invalid time and cross-film submissions never reach a provider',async t=>{
   return previous(target,...args)
  }
  try{
-  for(const change of [{frame:null},{frame:{...frame,time:2}},{state:{film:'sanctuary'}},{state:{...state,time:48}},{reel:null},{frame:{...frame,src:'media/sanctuary.mp4'}}]){
+  for(const change of [{rescue:true},{rescue:true,kind:'image'},{frame:null},{frame:{...frame,time:2}},{state:{film:'sanctuary'}},{state:{...state,time:48}},{reel:null},{frame:{...frame,src:'media/sanctuary.mp4'}}]){
    assert.equal((await request({...spec,...change})).status,400)
   }
  }finally{

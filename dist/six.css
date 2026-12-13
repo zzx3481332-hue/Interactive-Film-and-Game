@@ -1,0 +1,93 @@
+/* Six-act player. Keep the other two films' controls and palettes untouched. */
+body:has(#game[data-edition=six]){
+ --location:#acddff;--character:#98f4d7;--relic:#ffd28b;
+ --edgeX:max(10px,env(safe-area-inset-left));--edgeY:max(10px,env(safe-area-inset-top));
+}
+#game[data-edition=six]{
+ & #bottom{bottom:max(15px,env(safe-area-inset-bottom));gap:4px}
+ &:not([data-mode=film]) #stage:after{background:linear-gradient(transparent 78%,#06101bb0)}
+ & #line{font-size:13px;line-height:1.45}
+ & #change{font-size:11px}
+ & #actions,& #extras{width:auto;gap:1px;padding:2px 4px;border-radius:12px;margin-top:2px;background:#06141cd9;border-color:#c1e6de35}
+ & #actions button,& #extras button,& #returnTrial,& #flowOn{
+  font-size:12px;min-width:32px;min-height:32px;gap:4px;padding:0 6px;flex:none;border-radius:8px
+ }
+ & #actions svg,& #extras svg,& #actions img,& #flowOn svg{height:15px;width:15px}
+ & #moves[aria-expanded=true]{background:#ffdd9e18;color:var(--gold)}
+ & #actions :is(#compose,#pose) span{display:none}
+ & #actions #moves span{display:inline}
+ & #look{pointer-events:auto;color:var(--location)}
+ & #look[aria-pressed=true]{display:flex;background:#08161dda;color:var(--gold);border:1px solid #ffda922a;min-width:36px;min-height:32px;padding:0 9px;border-radius:10px}
+ & #look svg{height:16px;width:16px}
+ & #decisions{gap:5px;flex-wrap:wrap;justify-content:center}
+ & #decisions button{font-size:12px;min-height:31px;padding:0 10px;gap:7px}
+ & #decisions button:before{width:4px;height:4px}
+ & #prompt{width:min(390px,94vw);padding:1px 2px}
+ & #prompt button{min-width:32px;min-height:32px;padding:0}
+ & #act{font-size:14px;height:34px}
+ & #flowOn{position:absolute;background:#071721da;padding:0 11px;bottom:76px;right:50%;translate:50% 0;color:var(--gold)}
+ & #returnTrial{top:var(--edgeY);right:var(--edgeX);padding:0 10px}
+ & .point{width:34px;min-width:34px;height:34px;min-height:34px;border:none;background:none;padding:0}
+ & .point em{width:6px;height:6px;box-shadow:0 0 5px #06121b,0 0 14px currentColor}
+ & .point span{
+  position:absolute;top:29px;opacity:0;transition:opacity .22s,translate .22s;
+  background:#06141ce6;font-size:11px;border-radius:6px;padding:3px 6px;pointer-events:none
+ }
+ & .point:is(:hover,:focus-visible) span{opacity:1;translate:0 2px}
+ & #rail,& #branchStatus{left:var(--edgeX);top:var(--edgeY);border-radius:9px;background:#08161dcc;border:1px solid #f8d59538}
+ & #rail svg{width:13px;height:13px}
+ & #railToggle{font-size:11px;min-height:28px;gap:5px;padding:0 7px}
+ & #nodes{padding:0 6px 5px;max-height:min(41dvh,290px)}
+ & .stop{min-height:25px;padding-left:16px;gap:3px}
+ & .stop:before{top:13px}
+ & .stop:after{top:10px;width:5px;height:5px;left:3px}
+ & #rail .stop button{min-width:23px;min-height:25px;font-size:11px;gap:3px;padding:0 2px}
+ & #rail .stop #fork{justify-content:center}
+ & #rail .stop button.branch{max-width:112px}
+ & #branchStatus{position:absolute;z-index:2;display:flex;align-items:center;font-size:11px;padding:5px 9px;gap:7px;color:var(--character)}
+ & #branchStatus:not([hidden])+#rail{top:calc(var(--edgeY) + 31px)}
+ & #branchStatus:before{content:'';width:9px;height:9px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:orbit .84s linear infinite}
+}
+@keyframes orbit{to{rotate:360deg}}
+body:has(#game[data-edition=six]){
+ & dialog{width:min(324px,92vw);padding:16px;border-radius:13px;background:#091820f5;border-color:#ffe5ab40;box-shadow:0 16px 60px #0004}
+ & dialog h2,& #giftName{font-size:15px;margin:0 28px 9px 0}
+ & dialog h3{font-size:13px}
+ & dialog :is(p,label,#guide,#branchCue,#jobs button,#events button){font-size:12px;line-height:1.6;margin-bottom:6px}
+ & dialog button{font-size:12px;min-height:32px}
+ & dialog .close{min-width:30px;top:6px;right:5px;padding:0}
+ & dialog svg{width:15px;height:15px}
+ & dialog textarea{font-size:13px;padding:9px 10px;border:0;line-height:1.55;width:100%;border-radius:8px;resize:vertical;background:#040d14a6;margin:5px 0}
+ & :is(#make,#rescue) textarea:focus{background:#122831}
+ & #game #rail .stop [data-step]{gap:0}
+ & #game:has(~ #rescue[open]) :is(#bottom,#points){visibility:hidden}
+ & dialog .makeBtns{margin:8px 0}
+ & #make #scene{height:76px;min-height:60px}
+ & #rescue{margin:auto auto max(20px,6dvh);width:min(296px,92vw)}
+ & #rescue::backdrop{background:linear-gradient(#060d1500 42%,#0309106b)}
+ & #rescue small{display:flex;align-items:center;gap:5px;font-size:11px;color:#e7d4b4;margin-bottom:7px}
+ & #rescueForm>div{display:flex;align-items:center;justify-content:space-between}
+ & #rescueCost{font-size:11px;color:#bac8d0;margin:4px 0 7px}
+ & #rescueSubmit{background:#ffdaa0;color:#1c1913;border-radius:8px;font-weight:600}
+ & #rescueSubmit:enabled:hover{background:#ffeac9}
+ & #skipRescue{padding:0 7px;color:#d5dedf}
+ & :is(.role,.role span){color:var(--character)}
+ & :is(.place,.place span){color:var(--location)}
+ & :is(.item,.item span,#giftName,#itemTitle,#bag){color:var(--relic)}
+}
+#temple{position:absolute;inset:0;width:100%;height:100%;animation:material .35s;touch-action:none;cursor:grab}
+#temple:active{cursor:grabbing}
+@media(pointer:coarse){
+ #game[data-edition=six] #actions button{min-width:36px;min-height:36px}
+ #game[data-edition=six] #rail .stop button{min-height:32px}
+ #game[data-edition=six] .stop:before{top:16px}
+ #game[data-edition=six] .stop:after{top:13px}
+ body:has(#game[data-edition=six]) dialog textarea{font-size:16px}
+}
+@media(max-width:380px){
+ #game[data-edition=six] #actions button{min-width:29px;padding:0 4px}
+ #game[data-edition=six] #actions #moves span{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ #game[data-edition=six] #branchStatus:before,#temple{animation:none}
+}

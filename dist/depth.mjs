@@ -96,6 +96,7 @@ function rebuild(){
 function render(t){
  if(!active)return
  frame=requestAnimationFrame(render)
+ if(game.dataset.mode==='temple')return
  if(t-then<30)return
  then=t
  const x=reduce.matches?0:px*.55+Math.sin(t*.00057)*.09,y=reduce.matches?0:py*.3+Math.sin(t*.00082)*.045
@@ -132,6 +133,7 @@ stage.addEventListener('pointermove',e=>{
  if(drag?.id!==e.pointerId)return
  const x=e.clientX-drag.x,y=e.clientY-drag.y
  if(!drag.moved&&Math.hypot(x,y)<6)return
+ if(game.dataset.mode==='temple'){drag=null;return}
  drag.moved=true
  if(drag.prop){placeHat(e.clientX,e.clientY);return}
  const clamp=v=>Math.min(.5,Math.max(-.5,v))

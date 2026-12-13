@@ -51,6 +51,8 @@ function tick(t){
   if(rain){ctx.moveTo(x,y);ctx.lineTo(x-2,y+14*r);ctx.stroke()}
   else{ctx.fillStyle=snow?'#ffffffca':weather==='night'?'#b9d9fa9e':'#ffdc8899';ctx.arc(x,y,r*(snow?2:1.4),0,Math.PI*2);ctx.fill()}
  }
+ const reaction=document.querySelector('#game').dataset.reaction
+ if(reaction)paintReaction(reaction,t/1000,w,h)
  sparks=sparks.filter(s=>t-s.at<480)
  for(const s of sparks){
   const a=(t-s.at)/480,m=1-(1-a)**3
@@ -60,6 +62,37 @@ function tick(t){
    ctx.beginPath();ctx.moveTo(s.x+dx*m*38,s.y+dy*m*38);ctx.lineTo(s.x+dx*(m*38+10*(1-m)),s.y+dy*(m*38+10*(1-m)));ctx.stroke()
   }
  }
+}
+// These layers belong to the moving clip, not to the HUD or the camera transform.
+function paintReaction(effect,time,w,h){
+ ctx.save()
+ for(let i=0;i<16;i++){
+  const phase=(time*.47+i*.618)%1
+  const x=((i*.37+.055*Math.sin(time+i)+1)%1)*w
+  ctx.save()
+  ctx.globalAlpha=Math.sin(phase*Math.PI)*.64
+  if(effect==='stone'){
+   ctx.translate(x,h*(1-phase));ctx.rotate(time+i)
+   const r=5+i%5*3
+   ctx.fillStyle='#382c23';ctx.strokeStyle='#fcca75'
+   ctx.beginPath();ctx.moveTo(-r,0);ctx.lineTo(.22*r,-.64*r);ctx.lineTo(r,0);ctx.lineTo(.44*r,.76*r);ctx.closePath();ctx.fill();ctx.stroke()
+  }else if(effect==='wing'){
+   ctx.translate(x,h*phase);ctx.rotate(i+Math.sin(3*time+i))
+   ctx.fillStyle='#fff8e4';ctx.beginPath()
+   ctx.moveTo(-16,0);ctx.quadraticCurveTo(-2,-10,17,0);ctx.quadraticCurveTo(4,8,-16,0);ctx.fill()
+   ctx.strokeStyle='#dab986';ctx.beginPath();ctx.moveTo(-19,1);ctx.lineTo(14,0);ctx.stroke()
+  }else if(effect==='wind'){
+   ctx.translate((1-phase)*w,(i*.41%1)*h)
+   ctx.strokeStyle=i%2?'#ffdaa0':'#f3ffff';ctx.lineWidth=1.35
+   ctx.beginPath();ctx.moveTo(-w*.08,0);ctx.quadraticCurveTo(42,14*Math.sin(time+i),w*.08,-20);ctx.stroke()
+  }else{
+   ctx.globalCompositeOperation='lighter'
+   ctx.fillStyle='#ffe180';ctx.shadowBlur=15;ctx.shadowColor='#ff9828'
+   ctx.beginPath();ctx.arc(x,h*(1-phase),2+i%4,0,Math.PI*2);ctx.fill()
+  }
+  ctx.restore()
+ }
+ ctx.restore()
 }
 requestAnimationFrame(tick)
 export function chime(place){
