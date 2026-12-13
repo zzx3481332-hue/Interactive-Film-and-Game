@@ -1,18 +1,95 @@
-// Compile a motion storyboard from original key art. No provider calls.
-import {execFileSync} from 'node:child_process'
-const shots=[
- ['theft',84,'1.04+0.18*on/84','0.38','0.42','fade=in:d=0.34'],
- ['chase',66,'1.32-0.31*sqrt(on/66)','0.5','0.46','fade=out:st=2.63:d=0.12:color=white'],
- ['storm',54,'1.16-0.15*on/54','0.68','0.42','fade=in:d=0.14:color=white,fade=out:st=2.1:d=0.15:color=white'],
- ['pause',72,'1+0.36*pow(max(0,1-on/58),3)','0.53','0.38','fade=in:d=0.15:color=white'],
- ['fall',60,'1.58-0.57*sqrt(on/60)','0.52','0.5','fade=out:st=1.82:d=0.53:color=white'],
-  ['rescue',132,'1.53-0.51*sqrt(on/132)','0.50','0.38','fade=in:d=0.65:color=white']
-]
-const filters=shots.map(([,frames,zoom,x,y,fade],i)=>
- '['+i+":v]scale=3840:2160,zoompan=z='"+zoom+"':x='(iw-iw/zoom)*"+x+"':y='(ih-ih/zoom)*"+y+"':d="+frames+":s=1920x1080:fps=24,setsar=1,format=yuv420p,"+fade+'[s'+i+']')
-filters.push('[s0][s1][s2][s3][s4][s5]concat=n=6:v=1:a=0[out]')
-execFileSync('ffmpeg',['-v','error','-y',...shots.flatMap(([key])=>['-i','art/cloud/'+key+'.png']),
- '-filter_complex',filters.join(';'),'-map','[out]','-c:v','libx264','-threads','4','-preset','fast','-crf','17','-movflags','+faststart','dist/media/sanctuary.mp4'],{stdio:'inherit'})
-execFileSync('ffmpeg',['-v','error','-y','-i','art/cloud/wing.png','-vf',
- "scale=3840:2160,zoompan=z='1.4-0.39*sqrt(on/96)':x='(iw-iw/zoom)*0.48':y='(ih-ih/zoom)*0.41':d=96:s=1920x1080:fps=24,setsar=1,format=yuv420p",
- '-c:v','libx264','-threads','4','-preset','fast','-crf','17','-movflags','+faststart','dist/media/whitewing.mp4'],{stdio:'inherit'})
+// Capture the actual 3D scene in a private, temporary Google Chrome profile.
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {createServer} from 'node:http'
+import {mkdtempSync,readFileSync,writeFileSync,renameSync,mkdirSync,rmSync,existsSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join,resolve,dirname,basename} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
+import {fileURLToPath} from 'node:url'
+
+process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+const proof=process.argv.includes('--proof')
+const studio=process.argv.includes('--studio')
+if(studio&&proof)throw Error('Choose one: --studio or --proof')
+const profile=mkdtempSync(join(tmpdir(),'cloud-stage-'))
+const chrome=process.env.CHROME_BIN||(process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'google-chrome')
+const server=createServer((req,res)=>{
+ if(req.url==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><title>Cloud stage</title>')
+ if(!/^\/(?:render\/[a-z]+\.mjs|dist\/(?:three\.min\.js|cloud-story\.mjs))$/.test(req.url)||!existsSync('.'+req.url))return res.writeHead(404).end()
+ res.writeHead(200,{'Content-Type':'application/javascript'}).end(readFileSync('.'+req.url))
+})
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+const app=spawn(chrome,['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--no-proxy-server','--enable-gpu','http://127.0.0.1:'+server.address().port+'/'],{stdio:'ignore',windowsHide:true})
+let ws,encoder
+try{
+ const port=join(profile,'DevToolsActivePort')
+ for(let n=0;!existsSync(port)&&n<240;n++)await delay(100)
+ const base='http://127.0.0.1:'+readFileSync(port,'utf8').split(/\r?\n/)[0]
+ const pages=await (await fetch(base+'/json/list')).json()
+ ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl)
+ await once(ws,'open')
+ let id=0
+ const call=expression=>new Promise((resolve,reject)=>{
+  const key=++id, timer=setTimeout(()=>reject(Error('Chrome timed out: '+expression)),60000)
+  function receive(e){
+   const msg=JSON.parse(e.data)
+   if(msg.id!==key)return
+   clearTimeout(timer);ws.removeEventListener('message',receive)
+   const err=msg.error||msg.result.exceptionDetails
+   if(err)reject(Error(JSON.stringify(err)))
+   else resolve(msg.result.result.value)
+  }
+  ws.addEventListener('message',receive)
+  ws.send(JSON.stringify({id:key,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}))
+ })
+ for(let n=0;n<150&&!(await call("document.title==='Cloud stage'"));n++)await delay(100)
+ console.log(await call("import('/render/"+(studio?'studio':'stage')+".mjs').then(m=>{window.draw=m.draw;return m.device})"))
+ mkdirSync('runtime',{recursive:true})
+ const marks=[], missed=[]
+
+ for(const [name,count,frames] of studio?[['actor-study',144,[]]]:[['sanctuary',468,[0,26,49,77,99,132,165,199,221,241,270,293,312,335,352,372,412,462]],['whitewing',96,[0,22,48,71,95]]]){
+  const branch=name==='whitewing'
+  let closed
+  if(!proof){
+   encoder=spawn('ffmpeg',['-loglevel','error','-y','-f','image2pipe','-framerate','24','-vcodec','mjpeg','-i','pipe:0','-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p','-c:v','libx264','-preset','fast','-crf','16','-threads','6','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-movflags','+faststart','runtime/'+name+'.mp4'],{stdio:['pipe','inherit','inherit']})
+   closed=once(encoder,'close')
+  }
+  for(const i of proof?frames:Array.from({length:count},(_,j)=>j)){
+   const {jpeg,points}=await call('draw('+i+','+branch+')')
+   const data=Buffer.from(jpeg.split(',')[1],'base64')
+   if(proof){
+    if(!branch&&i<=49&&points[0][1]<205)missed.push('opening head '+i)
+    if(!branch&&i===270&&(points[2][1]<90||points[2][0]>900))missed.push('wing '+i)
+    writeFileSync('runtime/'+name+i+'.jpg',data)
+    console.log(name,i,JSON.stringify(points))
+   }else{
+    if(!branch&&!studio)marks.push(points)
+    if(!encoder.stdin.write(data))await once(encoder.stdin,'drain')
+    if(i%48===0)console.log(name,i,count)
+   }
+  }
+  if(!proof){
+   encoder.stdin.end()
+   if((await closed)[0]!==0)throw Error('Encoding '+name+' failed')
+  }
+ }
+ if(missed.length)throw Error('Outside action-safe area: '+missed.join(', '))
+ if(!proof&&!studio){
+  for(const name of ['sanctuary','whitewing'])renameSync('runtime/'+name+'.mp4','dist/media/'+name+'.mp4')
+  writeFileSync('dist/anchors.mjs','// Screen projections of the animated rig (24 fps). Generated by build-cloud.mjs.\nexport const anchors='+JSON.stringify(marks)+'\n')
+ }
+}finally{
+ if(encoder?.exitCode===null)encoder.kill()
+ // Let Chrome release its profile and shader caches before Windows cleanup.
+ server.close()
+ if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({id:10000,method:'Browser.close'}))
+ for(let n=0;app.exitCode===null&&app.signalCode===null&&n<60;n++)await delay(100)
+ ws?.close()
+ if(app.exitCode===null&&app.signalCode===null){app.kill();await once(app,'exit')}
+ if(dirname(resolve(profile))===resolve(tmpdir())&&/^cloud-stage-[a-zA-Z0-9]{6}$/.test(basename(profile))){
+  try{rmSync(profile,{recursive:true,force:true,maxRetries:8,retryDelay:250})}
+  catch(e){console.warn('Temporary Chrome profile still locked:',profile,e.code)}
+ }
+}

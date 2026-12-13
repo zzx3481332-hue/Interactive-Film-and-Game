@@ -4,22 +4,22 @@
 
 ## 放映顺序
 
-单条主片 [sanctuary.mp4](../dist/media/sanctuary.mp4)，1920×1080、24 fps。分镜时码按秒，左闭右开。分段、命名与收尾规则见 [cloud-story.mjs](../dist/cloud-story.mjs)，镜头运动与拼接见 [build-cloud.mjs](../build-cloud.mjs)。时间不包含玩家停留、阅读和预演。
+单条主片 [sanctuary.mp4](../dist/media/sanctuary.mp4)，1920×1080、24 fps。分镜时码按秒，左闭右开。分段、命名与收尾规则见 [cloud-story.mjs](../dist/cloud-story.mjs)，人物运动与摄影机见[逐帧制作说明](character-film.md)。时间不包含玩家停留、阅读和预演。
 
 | 时间 | 章节与镜头 | 画面上的互动和下一步 |
 | --- | --- | --- |
-| 0–3.50 | 神殿盗灯。由供桌推近灯火和青年侧脸，出口留一块高光。 | 点灯收集，转动立体灯盏；点青年、神殿试演。新分镜以号角与圣城追捕作结。 |
-| 3.50–6.25 | 飞象追捕。由近到远拉开白翼、朝圣者和狭窄桥面。 | 触碰飞象、青年、石桥；把观众的行动引向南迪现身。 |
-| 6.25–8.50 | 南迪降临。白牛和湿婆占高处，断裂的桥面向前景延伸，亮光接下一镜。 | 点南迪、断桥、青年，尝试改变冲击的后果。 |
+| 0–3.50 | 神殿盗灯。沿供台横移，青年伸手、握灯，转头后绕开供台。 | 点灯收集，转动立体灯盏；点青年、神殿试演。新分镜以号角与圣城追捕作结。 |
+| 3.50–6.25 | 飞象追捕。镜头横穿跑动中轴，拉开白翼、石柱与桥面。 | 触碰飞象、青年、石桥；把观众的行动引向南迪现身。 |
+| 6.25–8.50 | 南迪降临。仰望白牛和湿婆，机位随步伐升高，闪光接侧面跟拍。 | 点南迪、断桥、青年，尝试改变冲击的后果。 |
 | 8.50–11.50 | 断桥凝时。镜头从急速后撤逐渐减速，**11.25 秒**青年的红巾、灯和碎石同时停住。 | 触碰青年、莲花灯、断桥、飞象；可以取景、语音或文字干预、拍摄视频支线。这里是唯一的强制停点。 |
-| 11.50–14.00 | 坠入云海。俯拍尺度拉远，让人物缩成云海中的一点金光。 | 按继续主线才进入。允许暂停看青年、云海或取景，不再发起救援预演。 |
+| 11.50–14.00 | 坠入云海。从腾空的侧面绕向上方，青年失重翻身，金翼从云中接近。 | 按继续主线才进入。允许暂停看青年、云海或取景，不再发起救援预演。 |
 | 14.00–19.50 | 金焰迦楼罗。云层明场接火羽，拉远至双翼铺满画面。 | 触碰神鸟、查看灯和取景。片尾只提供记录与主动重放；不会循环触发救援。 |
-| 支线 4 秒 | [白翼回旋](../dist/media/whitewing.mp4)。象鼻托住青年，镜头拉开，露出圣城与断桥。 | 用左侧箭头回看；也可在断桥触碰飞象试演。退回原点，不会用飞象改写正式结局。 |
+| 支线 4 秒 | [白翼回旋](../dist/media/whitewing.mp4)。飞象从下方托住青年，镜头拉开，露出圣城与断桥。 | 用左侧箭头回看；也可在断桥触碰飞象试演。退回原点，不会用飞象改写正式结局。 |
 
 ### 从视觉设定到可播放样片
 
 1. 先拆出服装、道具与空间锚点：卷发青年、米色衫、红巾、赤脚，赤金莲花油灯，白羽飞象与云上石桥。资料片只作景别、转头、前景遮挡和尺度变化参考，没有剪入主片。
-2. 生成 [七张独立关键帧及提示词](../art/cloud/README.md)，为每幕确定焦点、运动曲线和高光匹配。合成命令：仓库根目录运行 `node build-cloud.mjs`，需 FFmpeg，覆盖上述两条 MP4。直接试玩无需重制。主片为运镜动态分镜，非逐帧角色动画；编码分辨率不代表画稿原生像素。
+2. [旧概念画](../art/cloud/README.md)只留作设定档案。现行版在 [render](../render) 下建角色、坐骑、布光与动作，用 [build-cloud.mjs](../build-cloud.mjs) 渲染 564 帧。主角的关节和衣料独立运动。摄像机同步导出每帧的投影坐标，播放器无需现场重算整套角色。
 3. 用一条主片而不是六个播放器，避免换场时重建视频元素。把每幕时间、取景热点和可回看的章节分开配置。字幕中青绿色为角色、浅蓝为地点、金色为道具；拍摄页展示本幕的收尾约束，收费操作必须二次确认。
 4. 先验证本地规则、入口、支线索引，再在真实 Chrome 中播放。用一次取景、连续两种试演、一次支线视频和一次跨幕回溯检查复位。检查的重点是原视频地址和播放时刻、状态是否保留、结局是否只进一次，不以接口成功代替画面验收。
 
@@ -53,7 +53,7 @@
 
 ## 动手改第一段、热点和支线
 
-- **云海圣城**：[sanctuary.mjs](../dist/sanctuary.mjs) 底部的 `film.src` 接第一段。换分镜先改 [build-cloud.mjs](../build-cloud.mjs) 的 shots，再改章节时码、stamps、holdAt 和验收值。画面目标写在 `sets`，每项是 `[键,名称,画面横向比例,画面纵向比例]`。由 targets() 建按钮，track() 逐帧投影，touch() 选预演，collect() 开图鉴。主线按钮由 [rail.mjs](../dist/rail.mjs) 传给 jump()；右侧箭头交给 review() → playTrial() → restore()。静态支线和个人视频采用同一种回放方式。
+- **云海圣城**：[sanctuary.mjs](../dist/sanctuary.mjs) 底部的 `film.src` 接第一段。换分镜先改 [stage.mjs](../render/stage.mjs) 的 director 和 [actor.mjs](../render/actor.mjs) 的 act，再改章节时码、stamps、holdAt 和验收值。角色和灯的逐帧坐标保存在 [anchors.mjs](../dist/anchors.mjs)，由 [locate()](../dist/cloud-targets.mjs) 绑定；静态地点与缺省目标写在 `sets`，每项是 `[键,名称,画面横向比例,画面纵向比例]`。由 targets() 建按钮，track() 逐帧投影，touch() 选预演，collect() 开图鉴。主线按钮由 [rail.mjs](../dist/rail.mjs) 传给 jump()；右侧箭头交给 review() → playTrial() → restore()。预制支线和个人视频采用同一种回放方式。
 - **越界**：[world.mjs](../dist/world.mjs) 的 start().shot 是 forge，初次进入由 [game.mjs](../dist/game.mjs) 的 display() → sequence(state) → [camera.mjs](../dist/camera.mjs) 的 playCuts/roll，实际请求 media/forge.mp4。有存档时先读最后一步。替换开场时同步核对 places.forge.base、主线拼接、jobs.mjs 的 sourceFile、check-film.mjs 和剧情测试。不要只改 sequence 的 opening 参数，它不是默认入口。
 - “检查吊链”由 places.forge.points 中的 chain 生成，move({key}) → play() 取得铜哨，同一镜头不重播。“穿入林隙”通过 leap 接 forest，“穿过树洞”通过 glide 接 city，“飞越三界”依次 leap → glide → soar → city。纸鹤是 game.mjs 内的 paper 特例。bell 按物品选 answer / face，ride 需要信任并经 soar 接 ride。普通热点只从服务器取片，不经过导演。
 - 旧篇自由对话同样走 api/story，传 place、items、history、memories、motion 等，返回 intent、line、memory、visual、flow、stunt、camera、trust、prop、weather。剧情规则拥有最终判断权。旧篇支持 api/render 的 image 选项，不要求视频帧。老篇的 [threads.mjs](../dist/threads.mjs) 负责从正在播放的帧推断起点；“只回看”不推进剧情，“接入主线”才会衔接下一段并留下旅程摘要。新篇没有该自动跳段逻辑。

@@ -1,3 +1,5 @@
+import {anchors} from './anchors.mjs'
+import {locate} from './cloud-targets.mjs'
 import {artifact} from './artifact.mjs'
 import {freeze,release,canPose,focusUV,project} from './depth.mjs'
 import {toggle} from './fx.mjs'
@@ -16,8 +18,8 @@ const finder=viewfinder({read,save,notice,back:()=>ui('actions'),proceed,capture
 const sets={
  theft:[['lamp','莲花灯',.25,.43],['hero','青年',.57,.36],['gate','神殿',.79,.45]],
  chase:[['wing','飞象',.28,.32],['hero','青年',.54,.42],['stone','石桥',.8,.62]],
- storm:[['bull','南迪',.73,.35],['stone','断桥',.77,.64],['hero','青年',.42,.39]],
- bridge:[['hero','青年',.55,.44],['lamp','莲花灯',.85,.31],['stone','断桥',.12,.44],['wing','飞象',.72,.16]],
+ storm:[['bull','南迪',.73,.35],['stone','断桥',.59,.64],['hero','青年',.42,.39]],
+ bridge:[['hero','青年',.55,.44],['lamp','莲花灯',.85,.31],['stone','断桥',.31,.61],['wing','飞象',.72,.16]],
  fall:[['mist','云海',.29,.41],['hero','青年',.5,.52]],
  rescue:[['bird','迦楼罗',.55,.52],['lamp','莲花灯',.43,.31]]
 }
@@ -35,7 +37,7 @@ function collect(){
 }
 $('bag').onclick=()=>{$('log').close();collect()}
 function targets(){
- marks=sets[current()]
+ marks=locate(sets[current()],anchors[Math.floor(film.currentTime*24+.0001)])
  $('points').replaceChildren()
  for(const [key,name,u,v] of marks){
   const b=button('',()=>{
@@ -78,7 +80,7 @@ async function api(path,body){
  if(!r.ok)throw Error(r.status===429?'额度或并发已达上限':'服务暂不可用')
  return r.json()
 }
-const whiteWing={id:'demo',kind:'video',from:'bridge',frame:{time:holdAt},title:'白翼回旋',label:'让飞象从断桥下方托住青年。',cue:'预演不会改写结局。',status:'ready',asset:'media/whitewing.mp4'}
+const whiteWing={id:'demo',kind:'video',from:'bridge',frame:{time:holdAt},title:'白翼回旋',label:'让飞象从断桥下方托住青年。',cue:'预演不会改写结局。',status:'ready',asset:'media/whitewing.mp4?v=rig1'}
 function updateRail(){
  const demo=seen>=holdAt&&!finale?[whiteWing]:[]
  if(mode==='actions')rail(current(),[...demo,...jobs],!finale)
@@ -113,7 +115,7 @@ function ui(next){
 function line(){
  caption(held?'莲花灯还亮着。趁这一刻，试着接住青年。':({
   theft:'他从神殿中，偷走了一盏不会熄灭的灯。',
-  chase:'号角响了。飞象掠过朝圣者头顶，封住了去路。',
+  chase:'号角响了。飞象掠过神殿石柱，封住了去路。',
   storm:'湿婆乘南迪降临。石桥在他脚下碎裂。',bridge:'青年抓住了莲花灯。可谁能抓住他？',fall:'',rescue:'云海深处，一双金色的羽翼托住了他。'
  })[current()])
 }
@@ -211,7 +213,7 @@ function simulate(entry,replay=false){
  caption(entry.line)
  $('change').textContent=entry.source
  game.dataset.weather=entry.effect==='light'?'dawn':entry.effect==='wing'?'snow':'clear'
- if(entry.effect==='wing'&&held){playTrial('media/whitewing.mp4');return}
+ if(entry.effect==='wing'&&held){playTrial(whiteWing.asset);return}
  game.dataset.flow=entry.effect==='stone'?'reverse':'storm'
  const drift={wing:'scale(1.17) translateY(5%)',light:'scale(1.21) translate(-7%,4%)',stone:'scale(1.24) translate(8%,-4%)',wind:'scale(1.14) rotate(-3deg)'}[entry.effect]
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -409,6 +411,6 @@ $('compose').querySelector('span').textContent='干预'
 $('studio').title='拍摄支线'
 $('studio').setAttribute('aria-label','拍摄支线')
 window.lucide?.createIcons()
-film.src='media/sanctuary.mp4'
+film.src='media/sanctuary.mp4?v=rig1'
 ui('film');line();track()
 film.play().catch(()=>{if(mode==='film')notice('点画面开始放映。')})
