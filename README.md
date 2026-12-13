@@ -26,6 +26,7 @@ node server.mjs
 ## Windows 安装版
 
 - [使用说明](desktop/使用说明.txt)。自带媒体和 Node。默认使用 WebView2 独立窗口（127.0.0.1:19588），切换全屏时由 Windows 恢复窗口边框和位置，Esc 可退出。缺少运行时或从开始菜单选择浏览器版（--browser）时仍使用 Chrome / Edge（127.0.0.1:19586），由浏览器控制全屏退出提示。新旧入口分别保存进度和支线，旧用户可通过浏览器版沿用原记录。构建脚本验证 WebView2 NuGet 包的 SHA-256 及 DLL 签名。联网只向本片服务提交对话、视频、查询和成片读取，不允许选择其他上游或转发任意请求。
+- 品牌资源：将完整透明字标放在 `dist/media/city-logo.png`，将独立的方形金色 C 徽章原稿放在 `production/city-badge.png`。构建时 `desktop/Brand.cs` 生成网页图标、七档 Windows 图标与安装向导侧图，共用原版开场全景。发布网页时同步两张 `dist/media/city-*.png`。原稿和衍生文件仅随私有版本分发。试装后可运行 `powershell -NoProfile -File test/desktop-brand.ps1 -HomeDir <安装目录>` 校验图标，标准安装可附加 `-CheckShortcuts`。
 - 在已备齐私有素材的 Windows 构建机，用签名的 Node x64 24.18.0，将对应 LICENSE 放到 artifacts/node.LICENSE.txt，解压 electron-builder 的 NSIS 3.0.4.1 至 artifacts/nsis。执行 `powershell -NoProfile -File desktop/build.ps1`。产物 artifacts/CloudSanctuary-Setup.exe 及 artifacts/access.key 均属私有，绝不可公开发布。重新构建复用已有凭证。
 - 服务端在 FILM_DATA/passes 下用构建输出的 SHA-256 摘要命名 JSON 文件，仅在首次发行时创建，初始内容为 `{"story":20,"video":6,"assets":[]}`。目录 0700，文件 0600，由单个放映服务进程同步核减。复制安装包共用总额。保留原文件，禁止重新部署覆盖；设 disabled 为 true 即可停止该包联网。上游密钥只保存在放映服务。确认提交后若上游失败也占用次数；未确认、额度被拒、重查同一任务不重复占用。
 - 把已校验安装包放入 FILM_DATA，配置放映访问码后同目录路由 `download` 需要放映登录。安装凭证不能下载发行包或代替网页登录。安装版与网页版本的支线分开保存。

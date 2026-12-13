@@ -115,6 +115,14 @@ try:
    print('PASS Chrome installed-window message contract, no browser fullscreen')
    sys.exit(0)
   if '--title' in sys.argv:
+   wait('document.querySelector("#gameName img")?.naturalWidth===2172')
+   assert check("document.querySelector('link[rel=icon]').href.endsWith('/media/city-icon.png')")
+   def verify_logo():
+    rect=page.locator('#gameName').bounding_box()
+    assert rect['x']>=0 and rect['y']>=0 and rect['width']>200
+    assert rect['x']+rect['width']<=page.viewport_size['width']
+    assert rect['y']+rect['height']<page.locator('#startGame').bounding_box()['y']
+   verify_logo()
    assert check('sound.getBoundingClientRect().top<60 && sound.getBoundingClientRect().right>innerWidth-110')
    wait('document.querySelector("#vista").naturalWidth>0 && master.readyState>=2')
    assert page.inner_text('#startGame').strip()=='开始游戏'
@@ -125,6 +133,7 @@ try:
    for w,h in [(390,844),(844,390)]:
     page.set_viewport_size(dict(width=w,height=h))
     page.wait_for_timeout(350)
+    verify_logo()
     shot('title-'+str(w))
     assert check("startGame.getBoundingClientRect().bottom<innerHeight && startGame.getBoundingClientRect().top>0")
    page.set_viewport_size(dict(width=1440,height=810))

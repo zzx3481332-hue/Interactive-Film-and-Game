@@ -8,6 +8,9 @@ OutFile "..\artifacts\CloudSanctuary-Setup.exe"
 InstallDir "$LOCALAPPDATA\CloudSanctuary"
 SetCompressor /FINAL zlib
 BrandingText "云海圣城  ·  互动电影"
+!define MUI_ICON "..\artifacts\city.ico"
+!define MUI_UNICON "..\artifacts\city.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "..\artifacts\wizard.bmp"
 !define MUI_WELCOMEPAGE_TITLE "云海圣城 · 断桥"
 !define MUI_WELCOMEPAGE_TEXT "安装六幕主片与三个互动片段。主片可离线观看，旁白与支线生成需要联网。$\r$\n$\r$\n同一安装包共享 20 次在线旁白和 6 次视频提交，重新安装不恢复次数。生成视频前会再次确认计费。请先退出正在运行的旧版本。"
 !insertmacro MUI_PAGE_WELCOME
@@ -22,6 +25,7 @@ BrandingText "云海圣城  ·  互动电影"
 Section
  SetOutPath "$INSTDIR"
  File "..\artifacts\CloudSanctuary.exe"
+ File "..\artifacts\city.ico"
  File "..\artifacts\lib\net462\Microsoft.Web.WebView2.Core.dll"
  File "..\artifacts\lib\net462\Microsoft.Web.WebView2.WinForms.dll"
  File "..\artifacts\build\native\x64\WebView2Loader.dll"
@@ -43,6 +47,8 @@ Section
  File "..\dist\lucide.LICENSE.txt"
  SetOutPath "$INSTDIR\media"
  SetCompress off
+ File "..\dist\media\city-logo.png"
+ File "..\dist\media\city-icon.png"
  File "..\dist\media\cloudview.jpg"
  File "..\dist\media\cloudhold.mp4"
  File "..\dist\media\touch1.mp4"
@@ -52,23 +58,32 @@ Section
  SetCompress auto
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
- IfSilent done
- CreateShortCut "$DESKTOP\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe"
- CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe"
- CreateShortCut "$SMPROGRAMS\云海圣城（浏览器版）.lnk" "$INSTDIR\CloudSanctuary.exe" "--browser"
+ ; Silent test installs outside the user's application directory are isolated.
+ IfSilent 0 register
+ StrCmp "$INSTDIR" "$LOCALAPPDATA\CloudSanctuary" register done
+ register:
+ CreateShortCut "$DESKTOP\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe" "" "$INSTDIR\city.ico" 0
+ CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe" "" "$INSTDIR\city.ico" 0
+ CreateShortCut "$SMPROGRAMS\云海圣城（浏览器版）.lnk" "$INSTDIR\CloudSanctuary.exe" "--browser" "$INSTDIR\city.ico" 0
  WriteRegStr HKCU "${UNINST}" "DisplayName" "${APP}"
- WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.0"
+ WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.1"
+ WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\city.ico,0"
  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  done:
 SectionEnd
 
 Section "Uninstall"
- IfSilent files
+ IfSilent 0 unregister
+ StrCmp "$INSTDIR" "$LOCALAPPDATA\CloudSanctuary" unregister files
+ unregister:
  Delete "$DESKTOP\云海圣城.lnk"
  Delete "$SMPROGRAMS\云海圣城.lnk"
  Delete "$SMPROGRAMS\云海圣城（浏览器版）.lnk"
  DeleteRegKey HKCU "${UNINST}"
  files:
+ Delete "$INSTDIR\city.ico"
+ Delete "$INSTDIR\media\city-logo.png"
+ Delete "$INSTDIR\media\city-icon.png"
  Delete "$INSTDIR\CloudSanctuary.exe"
  Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
  Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"

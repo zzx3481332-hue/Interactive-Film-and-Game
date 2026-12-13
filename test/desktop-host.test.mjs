@@ -10,6 +10,16 @@ test('desktop serves local movie ranges, never exposes pass and does not forward
  const url='http://127.0.0.1:'+server.address().port
  const page=await (await fetch(url)).text()
  assert.ok(page.includes('data-desktop')&&!page.includes('9'.repeat(64)))
+ assert.match(page,/<h1 id="gameName"><img src="media\/city-logo\.png" alt="City Above the Clouds/)
+ assert.match(page,/<link rel="icon" [^>]*href="media\/city-icon\.png"/)
+ for(const path of ['media/city-logo.png','media/city-icon.png']){
+  if(!fs.existsSync('dist/'+path))continue // Private release artwork
+  const image=await fetch(url+'/'+path)
+  assert.equal(image.status,200)
+  assert.equal(image.headers.get('content-type'),'image/png')
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()),fs.readFileSync('dist/'+path))
+ }
+ assert.notEqual((await fetch(url+'/media/shiva.png')).status,200)
  if(fs.existsSync('dist/media/cloudhold.mp4')){
   const r=await fetch(url+'/media/cloudhold.mp4',{headers:{range:'bytes=48-64'}})
   assert.equal(r.status,206)

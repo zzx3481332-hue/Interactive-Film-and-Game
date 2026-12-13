@@ -14,6 +14,7 @@ sealed class FilmWindow : Form {
     FormWindowState state;
     public FilmWindow() {
         Text = "云海圣城";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.Black;
         StartPosition = FormStartPosition.CenterScreen;
         var area = Screen.FromControl(this).WorkingArea;

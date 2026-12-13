@@ -15,7 +15,11 @@ foreach ($dll in @('lib/net462/Microsoft.Web.WebView2.Core.dll','lib/net462/Micr
  $signed=Get-AuthenticodeSignature "artifacts/$dll"
  if ($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') { throw 'Unverified WebView2 DLL' }
 }
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /target:winexe /optimize+ /r:artifacts\lib\net462\Microsoft.Web.WebView2.Core.dll /r:artifacts\lib\net462\Microsoft.Web.WebView2.WinForms.dll /out:artifacts\CloudSanctuary.exe desktop\Launch.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /out:artifacts\Brand.exe desktop\Brand.cs
+if ($LASTEXITCODE) { throw 'Brand compiler build failed' }
+& .\artifacts\Brand.exe
+if ($LASTEXITCODE) { throw 'Brand resources missing or invalid' }
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /target:winexe /win32icon:artifacts\city.ico /optimize+ /r:artifacts\lib\net462\Microsoft.Web.WebView2.Core.dll /r:artifacts\lib\net462\Microsoft.Web.WebView2.WinForms.dll /out:artifacts\CloudSanctuary.exe desktop\Launch.cs
 if ($LASTEXITCODE) { throw 'Launcher build failed' }
 & $node desktop/issue.mjs
 if ($LASTEXITCODE) { throw 'Pass preparation failed' }

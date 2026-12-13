@@ -221,12 +221,12 @@ textarea{display:block;width:100%;font-size:18px;line-height:1.65;user-select:te
 .emblem:before,.emblem:after{content:"";height:4px;width:clamp(65px,9vw,150px);background:linear-gradient(90deg,transparent,#ffdc8a);clip-path:polygon(0 42%,94% 32%,97% 0,100% 50%,97% 100%,94% 68%,0 58%)}
 .emblem:after{transform:scaleX(-1)}
 .emblem svg{height:clamp(36px,6.4vh,70px);stroke:currentColor;stroke-width:1.05;fill:none}
-#gameName{font:600 clamp(62px,min(9vw,13.4vh),156px)/1.16 "STKaiti","KaiTi",var(--song);margin:1vh 0 .5vh;letter-spacing:.115em;text-indent:.115em;
- color:#ffe0a2;background:linear-gradient(108deg,transparent 42%,#ffffed 50%,transparent 58%) 100% 0/300% 100% no-repeat,
- linear-gradient(#fff6dc 10%,#fbe1aa 54%,#d69c4b 84%,#ffedb2);
- background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 1px #694322) drop-shadow(0 5px 16px #030d18be);animation:gild 9s ease-in-out infinite}
-@keyframes gild{0%,20%{background-position:100% 0,0 0}65%,100%{background-position:0 0,0 0}}
-.title-sub{font:500 clamp(11px,min(1.1vw,1.85vh),18px)/1.6 Georgia,serif;letter-spacing:.48em;text-indent:.48em;text-transform:uppercase;text-shadow:var(--shade);color:#ffedc2}
+#gameName{position:relative;width:min(80vw,106vh,1340px);aspect-ratio:6;margin:1.4vh 0 0;pointer-events:none;
+ filter:drop-shadow(0 2px 2px #250e03bf) drop-shadow(0 6px 14px #030d18cc)}
+#gameName img,#gameName:after{position:absolute;top:50%;left:0;transform:translateY(-50%);width:100%;height:auto;aspect-ratio:3}
+#gameName:after{content:"";mask:url(media/city-logo.png) center/contain no-repeat;
+ background:linear-gradient(108deg,transparent 42%,#fff3cf66 50%,transparent 58%) 100% 0/300% 100% no-repeat;animation:gild 9s ease-in-out infinite}
+@keyframes gild{0%,20%{background-position:100% 0}65%,100%{background-position:0 0}}
 .title-actions{margin-top:clamp(26px,6.3vh,74px);position:relative;filter:drop-shadow(0 3px 15px #00111d)}
 #startGame{font:600 clamp(19px,min(1.75vw,2.8vh),27px)/1.3 var(--song);letter-spacing:.22em;padding:0 0 0 .22em;margin:0;width:clamp(218px,19vw,312px);height:clamp(52px,6.9vh,70px);gap:14px;color:#422910;
  border-radius:0;background:linear-gradient(113deg,#b77c33,#ffebbc 29%,#f8db99 66%,#c88a3f);
@@ -244,14 +244,13 @@ textarea{display:block;width:100%;font-size:18px;line-height:1.65;user-select:te
 @media(max-aspect-ratio:1/1){
  #vista{width:304vh}
  .title-art{top:65%}
- #gameName{font-size:min(17vw,11vh)}
- .title-sub{font-size:clamp(10px,2.65vw,15px)}
+ #gameName{width:94vw}
  .title-actions{margin-top:6vh}
 }
 @media(max-height:520px){
  .title-art{top:58%}
  .emblem svg{height:29px}
- #gameName{font-size:min(12vw,14vh)}
+ #gameName{width:min(94vw,110vh)}
  .title-actions{margin-top:4vh}
  #startGame{height:44px;width:200px;font-size:18px}
  #checkpoint{top:100%;font-size:13px}
