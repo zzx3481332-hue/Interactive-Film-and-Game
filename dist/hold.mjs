@@ -1,7 +1,7 @@
 import './fx.mjs'
 import {hold,checkpoint,stageSize,voices} from './hold-story.mjs'
 import {playerKey} from './rail.mjs'
-import {narrator,blink} from './hold-effects.mjs'
+import {narrator,blink,modelPicker} from './hold-effects.mjs'
 
 const $=id=>document.getElementById(id)
 const game=$('game'),movie=$('master'),take=$('take'),stage=$('stage')
@@ -22,9 +22,11 @@ const resume=read('progress',null)
 let mode,touched=false,nextTimer,drag,source
 function enter(value){
  mode=game.dataset.mode=value
- $('marks').hidden=$('talk').hidden=value!=='held'
+ $('marks').hidden=$('pauseMenu').hidden=value!=='held'
+ $('resume').hidden=value==='held'&&!touched
  $('depth').classList.toggle('on',value==='held')
- $('retry').hidden=$('notice').hidden=true
+ $('ending').hidden=value!=='end'
+ $('skipBroken').hidden=$('retry').hidden=$('notice').hidden=true
  clearTimeout(nextTimer)
 }
 function layout(){
@@ -89,9 +91,10 @@ async function post(path,body){
 }
 function retry(label,fn){
  const b=$('retry')
+ $('skipBroken').hidden=mode!=='branch'
  b.hidden=false
  b.textContent=label
- b.onclick=()=>{b.hidden=true;fn()}
+ b.onclick=()=>{b.hidden=$('skipBroken').hidden=true;fn()}
 }
 function playMovie(){
  movie.play().catch(()=>retry('继续放映',()=>{if(movie.error)movie.load();playMovie()}))
@@ -101,7 +104,7 @@ function playTake(path){
  take.muted=movie.muted
  take.src=path
  take.play().catch(()=>{
-  if(source===path)retry('播放此片段',()=>playTake(path))
+  if(source===path&&['touch','branch'].includes(mode))retry('播放此片段',()=>playTake(path))
  })
 }
 take.onerror=()=>{
@@ -120,39 +123,99 @@ take.onended=()=>{
   touched=true
   if(legacy){legacy=false;continueFilm()}
   else freeze()
- }else if(mode==='branch'){
-  const finish=()=>{
-   enter('blink')
-   blink({movie,take,game,lids:$('lids')},()=>enter('final'))
-   playMovie()
-  }
-  if(movie.currentTime!==hold.join)movie.currentTime=hold.join
-  if(movie.seeking)movie.addEventListener('seeked',finish,{once:true})
-  else finish()
- }
+ }else if(mode==='branch')showFinal(hold.join)
 }
-const selected=read('model',voices[0])
-$('model').value=voices.includes(selected)?selected:voices[0]
-$('model').onchange=()=>save('model',$('model').value)
+function showFinal(start){
+ clearTimeout(pollTimer)
+ take.pause()
+ panel.close()
+ enter('blink')
+ save('progress',{stage:'final',round,start})
+ const play=()=>{
+  blink({movie,take,game,lids:$('lids')},()=>enter('final'))
+  playMovie()
+ }
+ if(movie.currentTime!==start)movie.currentTime=start
+ if(movie.seeking)movie.addEventListener('seeked',play,{once:true})
+ else play()
+}
+$('finish').onclick=$('skipBroken').onclick=()=>showFinal(hold.fall)
+$('restart').onclick=()=>location.reload()
+$('refresh').onclick=()=>loadShelf(true)
+modelPicker({$,selected:read('model',voices[0]),save})
 const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
 const round=resume?.round||id()
-const talk=narrator({$,movie,post,reel,round,read,save,notify,stop:()=>clearTimeout(nextTimer),resume:schedule})
+const talk=narrator({$,movie,post,reel,round,read,save,notify,stop:()=>clearTimeout(nextTimer),resume:schedule,
+ scene:()=>mode==='branch'?hold.fall:movie.currentTime})
+function activeVideo(){
+ if(mode==='touch'||mode==='branch')return take
+ if(mode==='film'||mode==='final')return movie
+}
+function togglePlayback(){
+ const active=activeVideo()
+ if(!active||active.ended||active.readyState<2||!$('prompt').hidden)return
+ if(active.paused){
+  $('pauseMenu').hidden=true
+  active.play().catch(()=>{
+   if(activeVideo()===active){$('pauseMenu').hidden=false;notify('请点击继续播放')}
+  })
+ }else{
+  active.pause()
+  $('pauseMenu').hidden=false
+  if(!touched&&mode==='film')save('progress',{stage:'intro',round})
+ }
+}
+// The video layers ignore pointer events. Only a tap on the bare player
+// counts: a gesture starting on a control or crossing a cut is not a tap.
+let tap
+game.onpointerdown=e=>{
+ tap=e.target===game&&e.isPrimary&&e.button===0&&activeVideo()
+  ?{id:e.pointerId,x:e.clientX,y:e.clientY,mode}:null
+}
+game.onpointermove=e=>{
+ if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6)tap=null
+}
+game.onpointercancel=()=>{tap=null}
+game.onpointerup=e=>{
+ const start=tap
+ tap=null
+ if(start&&start.id===e.pointerId&&start.mode===mode&&e.target===game&&
+    Math.hypot(e.clientX-start.x,e.clientY-start.y)<=6)togglePlayback()
+}
+$('resume').onclick=()=>mode==='held'&&touched?continueFilm():togglePlayback()
+$('snap').onclick=()=>{
+ const frame=mode==='held'?movie:activeVideo()
+ if(!frame?.paused||frame.readyState<2)return
+ const canvas=document.createElement('canvas')
+ canvas.width=frame.videoWidth
+ canvas.height=frame.videoHeight
+ canvas.getContext('2d').drawImage(frame,0,0)
+ const name='云海圣城-'+frame.currentTime.toFixed(3)+'s.png'
+ canvas.toBlob(blob=>{
+  if(!blob){notify('截图失败，请重试');return}
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(blob)
+  link.download=name
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  notify('已导出原帧 · '+canvas.width+' × '+canvas.height)
+ },'image/png')
+}
 addEventListener('keydown',e=>{
- if(e.code==='Space'&&!e.target.closest('form,button,dialog')&&['touch','film','branch','final'].includes(mode)){
+ if(e.isComposing||e.target.closest('form,button,dialog'))return
+ if(e.code==='Space'&&activeVideo()){
   e.preventDefault()
-  const active=mode==='touch'||mode==='branch'?take:movie
-  if(e.repeat||active.ended||active.readyState<2)return
-  if(active.paused)active.play().catch(()=>notify('按空格继续播放'))
-  else active.pause()
+  if(!e.repeat)togglePlayback()
   return
  }
- if(mode!=='held'||e.isComposing)return
- if(e.key==='Escape')talk.close()
- if(e.key==='Enter'&&!e.target.closest('button,form')){
+ if(e.key==='Enter'&&!$('pauseMenu').hidden){
   e.preventDefault()
   talk.open()
  }
 })
+$('prompt').onkeydown=e=>{
+ if(e.key==='Escape'&&!e.isComposing)talk.close()
+}
 function schedule(){
  clearTimeout(nextTimer)
  if(!touched||mode!=='held')return
@@ -162,6 +225,7 @@ function schedule(){
  },3200)
 }
 function continueFilm(){
+ clearTimeout(nextTimer)
  enter('film')
  playMovie()
 }
@@ -185,13 +249,14 @@ movie.onended=()=>{
  if(mode==='final'||mode==='blink'){
   enter('end')
   save('progress',null)
+  loadShelf()
  }
 }
 
 const panel=$('panel'),idea=$('idea'),status=$('status')
-let progress,legacy=false,pollTimer,querying=false
+let progress,legacy=false,pollTimer,querying=false,confirmed=!!resume?.confirmed
 function persist(stage){
- progress={stage,round,run:progress?.run||id(),prompt:idea.value}
+ progress={stage,round,run:progress?.run||id(),prompt:idea.value,confirmed}
  save('progress',progress)
 }
 panel.oncancel=e=>e.preventDefault()
@@ -204,7 +269,7 @@ function rescue(){
   waiting()
   lookup()
  }else{
-  edit()
+  edit(confirmed?'可直接看完主线，重新生成需再次确认。':'')
   loadShelf()
  }
  panel.showModal()
@@ -218,6 +283,7 @@ function edit(message=''){
  $('generate').hidden=$('cost').hidden=false
  $('check').hidden=$('edit').hidden=$('confirm').hidden=true
  $('saved').hidden=false
+ $('finish').hidden=!confirmed
  idea.oninput()
  idea.focus()
 }
@@ -232,21 +298,24 @@ $('studio').onsubmit=e=>{
  if(!idea.value.trim()||mode!=='rescue'||idea.readOnly)return
  persist('rescue')
  idea.readOnly=true
- $('generate').hidden=$('cost').hidden=$('saved').hidden=true
+ $('finish').hidden=$('generate').hidden=$('cost').hidden=$('saved').hidden=true
  $('edit').hidden=$('confirm').hidden=false
  status.textContent='确认后按实际用量计费，完成后自动放映并接回主线。'
  $('confirm').focus()
 }
 function waiting(){
  enter('waiting')
+ confirmed=true
  persist('pending')
+ $('finish').hidden=false
  idea.readOnly=true
  $('heading').textContent='支线生成中'
- status.textContent='完成后自动放映，刷新后也能找回进度。'
+ status.textContent='完成后自动放映。也可先看结局，片尾再查询支线。'
  $('check').hidden=$('generate').hidden=$('edit').hidden=$('confirm').hidden=$('saved').hidden=$('cost').hidden=true
  idea.oninput()
 }
 function queryOnly(text){
+ if(mode!=='waiting')return
  status.textContent=text
  $('heading').textContent='等待确认'
  $('check').hidden=false
@@ -257,6 +326,7 @@ function playBranch(job){
  idea.value=job.label||idea.value
  persist('pending')
  panel.close()
+ if(movie.ended)movie.currentTime=hold.fall
  enter('branch')
  playTake(job.asset)
 }
@@ -270,7 +340,7 @@ function handle(job){
   pollTimer=setTimeout(lookup,3500)
  }else if(job.status==='failed'){
   progress=null
-  edit('这次没有生成成功。请调整后重新确认。')
+  edit('这次支线生成失败。可直接看完主线，重新生成需再次确认。')
  }else queryOnly('原任务的结果还未确认，请稍后查询。')
 }
 $('confirm').onclick=async()=>{
@@ -280,8 +350,9 @@ $('confirm').onclick=async()=>{
   handle(await post('render',{kind:'video',state:{film:'hold',time:hold.fall},frame:{src:hold.src,time:hold.fall},
    run:progress.run,reel,confirm:true,prompt:progress.prompt.trim()}))
  }catch(err){
+  if(mode!=='waiting')return
   if([400,401,429,503].includes(err.status)){
-   edit(err.status===429?'暂时无法接单，请稍后再试。':'暂时无法提交，请检查连接后重试。')
+   edit(err.code==='limit'?'近 24 小时支线额度已用完，可继续主线。':err.code==='busy'?'有支线正在生成，可稍后再试或继续主线。':'暂时无法提交，可稍后再试或继续主线。')
   }else lookup()
  }
 }
@@ -297,14 +368,36 @@ $('check').onclick=lookup
 
 // Original loop takes end on frame 849. Rescue takes end on 966.
 // They have different entry points and must not share a return seek.
-async function loadShelf(){
+let shelfRequest=0
+async function loadShelf(report=false){
+ const request=++shelfRequest
  let jobs
- try{jobs=(await post('branches',{reel})).branches}catch{return}
- for(const list of [$('legacy'),$('saved')])list.replaceChildren()
+ try{jobs=(await post('branches',{reel})).branches}catch{
+  if(report&&mode==='end')notify('暂时无法查询支线，请稍后再试')
+  return
+ }
+ if(request!==shelfRequest)return
+ const shelf=mode==='end'?$('replays'):$('saved')
+ shelf.replaceChildren()
+ $('legacy').replaceChildren()
+ let pending=false,failed=false
  for(const job of jobs){
-  if(job.film!=='hold'||job.status!=='ready'||!job.asset||job.frame?.src!==hold.src)continue
+  if(job.film!=='hold'||job.frame?.src!==hold.src)continue
   const old=job.frame.time===hold.time&&job.joinTime===hold.time
   if(!old&&!(job.run&&job.frame.time===hold.fall&&job.joinTime===hold.join))continue
+  if(!old&&job.status==='failed'){
+   failed=true
+   // Old clients reset the run id on failure, but retained the submitted draft.
+   if(mode==='rescue'&&!confirmed&&!idea.readOnly&&resume?.stage==='rescue'&&
+      resume.confirmed==null&&resume.prompt&&(!job.label||job.label===resume.prompt.replace(/[<>\u0000-\u001f]/g,'').trim())){
+    confirmed=true
+    $('finish').hidden=false
+    status.textContent='上次支线生成失败，可继续主线。'
+    persist('rescue')
+   }
+  }
+  if(!old&&['pending','uncertain'].includes(job.status))pending=true
+  if(job.status!=='ready'||!job.asset)continue
   const b=document.createElement('button')
   b.type='button'
   b.textContent='▷ '+(job.title||'救援支线').split(' · ').at(-1)
@@ -314,13 +407,16 @@ async function loadShelf(){
     legacy=true
     enter('touch')
     playTake(job.asset)
-   }else if(!old&&mode==='rescue')playBranch(job)
+   }else if(!old&&(mode==='rescue'||mode==='end'))playBranch(job)
   }
-  $(old?'legacy':'saved').append(b)
+  const list=old?$('legacy'):shelf
+  list.append(b)
  }
+ if(report&&mode==='end')notify(pending?'还有支线等待回执':shelf.childElementCount?'可回放已完成的支线':failed?'支线生成失败，未重新提交':'还没有可播放的支线')
 }
 function init(){
- if(resume?.stage==='rescue'||resume?.stage==='pending')rescue()
+ if(resume?.stage==='final')showFinal(resume.start===hold.join?hold.join:hold.fall)
+ else if(resume?.stage==='rescue'||resume?.stage==='pending')rescue()
  else{
   loadShelf()
   if(resume?.stage==='held')freeze()

@@ -56,7 +56,9 @@ export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastF
  const content=[{type:'text',text:prompt}]
  if(firstFrame)content.push({type:'image_url',image_url:{url:firstFrame},role:'first_frame'})
  if(lastFrame)content.push({type:'image_url',image_url:{url:lastFrame},role:'last_frame'})
- const j=await send(endpoint,{model,content,ratio:'16:9',resolution:'1080p',duration,generate_audio:false,watermark:false},'video')
+ // 2.5 first/last-frame shots must inherit the aspect ratio of the first frame.
+ const ratio=firstFrame&&model==='seedance-2.5'?'adaptive':'16:9'
+ const j=await send(endpoint,{model,content,ratio,resolution:'1080p',duration,generate_audio:false,watermark:false},'video')
  const id=j.task_id||j.id||j.data?.task_id||j.data?.id
  if(!id||!/^[\w.-]{2,180}$/.test(id))throw Error('missing_id')
  return id

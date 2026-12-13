@@ -38,28 +38,42 @@
    <p id="line" hidden></p>
    <small id="thinking" hidden>正在倾听…</small>
   </section>
-  <button id="talk" hidden><i data-lucide="message-circle"></i>说话</button>
+  <nav id="pauseMenu" aria-label="暂停菜单" hidden>
+   <button id="resume" aria-keyshortcuts="Space"><i data-lucide="play"></i>继续</button>
+   <button id="talk" aria-keyshortcuts="Enter"><i data-lucide="message-circle"></i>说话</button>
+   <button id="snap" title="保存当前视频原帧"><i data-lucide="camera"></i>截图</button>
+  </nav>
   <form id="prompt" hidden>
    <button id="closeTalk" type="button" aria-label="收起对话"><i data-lucide="chevron-down"></i></button>
    <input id="act" aria-label="说话" autocomplete="off" placeholder="你想对他说什么？" maxlength="200">
    <small id="remaining" aria-live="polite" title="本轮剩余对话次数"></small>
-   <label class="model">
-    <select id="model" aria-label="语言模型">
-     <option value="gpt-5.4-mini">GPT-5.4 Mini</option>
-     <option value="gpt-6-luna">GPT-6 Luna</option>
-     <option value="gpt-6.1-terra">GPT-6.1 Terra</option>
-     <option value="gpt-6.2-sol">GPT-6.2 Sol</option>
-    </select>
-    <i data-lucide="chevron-down"></i>
-   </label>
+   <div class="model">
+    <button id="model" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelList">
+     <span id="modelName"></span><i data-lucide="chevron-up"></i>
+    </button>
+    <div id="modelList" role="listbox" aria-label="旁白模型" hidden>
+     <div class="crest" aria-hidden="true"><svg viewBox="0 0 44 32"><use href="#lotus"/></svg>旁白模型</div>
+     <button type="button" role="option" tabindex="-1" value="gpt-5.4-mini"><i data-lucide="sparkles"></i>GPT-5.4 Mini</button>
+     <button type="button" role="option" tabindex="-1" value="gpt-6-luna"><i data-lucide="moon"></i>GPT-6 Luna</button>
+     <button type="button" role="option" tabindex="-1" value="gpt-6.1-terra"><i data-lucide="mountain"></i>GPT-6.1 Terra</button>
+     <button type="button" role="option" tabindex="-1" value="gpt-6.2-sol"><i data-lucide="sun"></i>GPT-6.2 Sol</button>
+    </div>
+   </div>
    <button id="mic" type="button" aria-label="语音输入" hidden><i data-lucide="mic"></i></button>
    <button id="send" aria-label="发送"><i data-lucide="send"></i></button>
   </form>
   <output id="notice" hidden></output>
   <button id="retry" hidden></button>
+  <button id="skipBroken" hidden>继续主线</button>
+  <section id="ending" hidden>
+   <div class="crest"><svg viewBox="0 0 44 32" aria-hidden="true"><use href="#lotus"/></svg>金翼归城 · 终</div>
+   <div id="replays" class="shelf" aria-label="回放救援支线"></div>
+   <button id="restart"><i data-lucide="rotate-ccw"></i>重新放映</button>
+   <button id="refresh"><i data-lucide="refresh-cw"></i>查询支线</button>
+  </section>
  </footer>
  <dialog id="panel" aria-labelledby="heading" aria-describedby="status">
-  <header><svg viewBox="0 0 44 32" aria-hidden="true"><path d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>云海失重 <b></b> AI 支线</header>
+  <header><svg viewBox="0 0 44 32" aria-hidden="true"><path id="lotus" d="M22 28Q8 17 22 3Q36 17 22 28ZM22 28Q5 27 7 10Q12 10 16 14M22 28Q39 27 37 10Q32 10 28 14M7 16L1 17Q5 33 22 28Q39 33 43 17L37 16"/></svg>云海失重 <b></b> AI 支线</header>
   <h1 id="heading">谁来接住他？</h1>
   <form id="studio">
    <div id="field">
@@ -76,6 +90,7 @@
    </div>
   </form>
   <div id="saved" class="shelf" aria-label="已生成的救援支线"></div>
+  <button id="finish" type="button" hidden><i data-lucide="play"></i>继续主线</button>
  </dialog>
 </main>
 </body>

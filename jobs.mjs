@@ -37,11 +37,25 @@ export function visible({id,kind,status,asset,review,appearance}){
  }
  return record
 }
+// The 1080p provider file can be 10-bit HEVC. Keep the original private and
+// atomically publish a browser-compatible copy without trimming either anchor.
+export async function prepareRescue(bytes,file){
+ const source=file+'.source',temp=file+'.tmp.mp4'
+ fs.writeFileSync(source,bytes,{mode:0o600})
+ try{
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-xerror','-y','-protocol_whitelist','file',
+   '-f','mov','-threads','2','-i',source,'-map','0:v:0','-an','-c:v','libx264','-preset','veryfast',
+   '-threads','2','-pix_fmt','yuv420p','-crf','16','-movflags','+faststart',temp],
+   {timeout:90000,windowsHide:true})
+  fs.renameSync(temp,file)
+ }finally{fs.rmSync(temp,{force:true})}
+}
 async function finish(j,payload){
  const bytes=await materialize(payload,j.kind)
  const ext=j.kind==='video'?'mp4':bytes[0]===255?'jpg':bytes[0]===82?'webp':'png'
  const name=j.id+'.'+ext
- fs.writeFileSync(path.join(data,name),bytes)
+ if(j.kind==='video'&&j.cut?.ticket)await prepareRescue(bytes,path.join(data,name))
+ else fs.writeFileSync(path.join(data,name),bytes)
  if(j.cut?.manual)j.appearance=hold(bytes)
  else if(j.cut?.time){
   try{await publishTake(data,j)}

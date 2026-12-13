@@ -20,7 +20,7 @@ try:
  class Diagnostics:
   def __enter__(self):return self
   def __exit__(self,*exc):
-   if exc[0] and 'page' in globals():
+   if exc[0] and exc[0]!=SystemExit and 'page' in globals():
     print(errors, page.title(),page.evaluate("document.querySelector('#master')?.currentTime"))
     page.screenshot(path=out/'hold-failed.jpg')
  with sync_playwright() as p, Diagnostics():
@@ -30,9 +30,9 @@ try:
   errors=[];renders=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   # Exercise the actual media player; only replace the billable generation service.
-  ready=False
+  ready=failed=False
   def receipt():
-   return dict(id='8'*32,run=renders[0]['run'],status='ready' if ready else 'pending',
+   return dict(id='8'*32,run=renders[0]['run'],status='ready' if ready else 'failed' if failed else 'pending',
     asset='media/touch1.mp4' if ready else None,film='hold',kind='video',title='云海失重 · 白鲸赴援',
     frame=renders[0]['frame'],joinTime=40.25,to='rescue',**{'from':'fall'})
   def render(r):
@@ -41,7 +41,7 @@ try:
   page.route('**/api/render',render)
   legacy=dict(film='hold',status='ready',title='云海失重 · 云中回声',frame=dict(src='media/cloudhold.mp4',time=35.375),joinTime=35.375,asset='media/touch1.mp4')
   page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[legacy]+([receipt()] if renders else [])}))
-  if not remote:page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
+  if not remote or '--pause' in sys.argv or '--recovery' in sys.argv:page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   page.goto(base,wait_until='domcontentloaded')
   if remote and page.locator('#code').count():
@@ -61,14 +61,120 @@ try:
   def shot(name):
    page.screenshot(path=out/(prefix+name+'.jpg'),quality=90)
   wait('master.currentTime>.3 && !master.paused')
-  assert page.locator('#rail,#patience,#scene,#choices,#extras,#next,#snap').count()==0
+  assert page.locator('#rail,#patience,#scene,#choices,#extras,#next').count()==0
   assert page.locator('button:visible').count()==2
+  def choose(value):
+   click('#model')
+   click('#modelList [value="'+value+'"]')
+   assert not page.is_visible('#modelList') and check("document.querySelector('#model').value")==value
+  if '--recovery' in sys.argv:
+   run='d'*32
+   renders.append(dict(run=run,frame=dict(src='media/cloudhold.mp4',time=39.75)))
+   def recover(stage='pending',token=run):
+    check("(p)=>localStorage.setItem('cloudhold.v2.progress',JSON.stringify(p))",dict(stage=stage,run=token,prompt='白鲸'))
+    page.reload(wait_until='domcontentloaded')
+    wait("game.dataset.mode==='rescue'||game.dataset.mode==='waiting'")
+   def finish():
+    click('#finish')
+    wait("game.dataset.mode==='end' && master.ended")
+    assert check("game.dataset.blacked==='true'") and page.is_visible('#restart')
+    assert len(renders)==1 and not errors,errors
+   failed=True
+   recover()
+   wait("game.dataset.mode==='rescue'")
+   assert page.is_visible('#finish'), 'failed receipt must allow the original ending'
+   page.wait_for_timeout(490)
+   shot('failed')
+   finish()
+   # Old clients replaced the failed receipt id with a fresh draft.
+   recover('rescue','f'*32)
+   page.wait_for_selector('#finish',timeout=4000)
+   failed=False
+   recover()
+   wait("game.dataset.mode==='waiting'")
+   finish()
+   ready=True
+   click('#refresh')
+   click('#replays button')
+   wait("game.dataset.mode==='branch' && take.currentTime>.4")
+   wait("game.dataset.mode==='end' && master.ended")
+   assert len(renders)==1 and not errors,errors
+   click('#restart')
+   wait("game.dataset.mode==='film' && master.currentTime<5 && !master.paused")
+   print('PASS Chrome: failed receipt, old draft, pending, ending, replay, restart, no new submissions')
+   sys.exit(0)
+  def frame_size(width,height):
+   with page.expect_download() as download:click('#snap')
+   import struct
+   with download.value.path().open('rb') as png:
+    assert struct.unpack('>II',png.read(24)[16:24])==(width,height)
+  page.mouse.click(720,405)
+  assert check('master.paused'),'screen click must pause the movie'
+  frozen=check('master.currentTime')
+  assert page.is_visible('#resume') and page.is_visible('#talk')
+  frame_size(1920,1080)
+  assert check('master.currentTime')==frozen
+  click('#talk')
+  page.keyboard.type('a b')
+  assert page.input_value('#act')=='a b' and check('master.paused')
+  if '--pause' in sys.argv:
+   assert page.get_attribute('#model','aria-haspopup')=='listbox','use the film selector, not a native select'
+   click('#model')
+   assert page.locator('#modelList [role=option]').count()==4
+   page.wait_for_timeout(360)
+   shot('picker')
+   page.keyboard.press('ArrowDown')
+   page.keyboard.press('Enter')
+   assert check("document.querySelector('#model').value==='gpt-6-luna'")
+   page.set_viewport_size(dict(width=390,height=844))
+   click('#model')
+   page.wait_for_timeout(340)
+   box=page.locator('#modelList').bounding_box()
+   assert box['x']>=0 and box['x']+box['width']<=390 and box['y']>=0
+   shot('picker-mobile')
+   page.keyboard.press('Escape')
+   assert page.is_visible('#prompt') and not page.is_visible('#modelList')
+   page.set_viewport_size(dict(width=1440,height=810))
+   choose('gpt-6.2-sol')
+   click('#act')
+   assert page.input_value('#act')=='a b'
+   with page.expect_request('**/api/story') as req:page.keyboard.press('Enter')
+   assert req.value.post_data_json['state']['model']=='gpt-6.2-sol'
+   assert abs(req.value.post_data_json['state']['time']-frozen)<.02
+   wait("!document.querySelector('#line').hidden")
+  else:page.fill('#act','')
+  page.keyboard.press('Escape')
+  assert check('master.paused') and page.is_visible('#resume')
+  page.mouse.click(720,405)
+  wait('!master.paused && master.currentTime>'+str(frozen+.1))
+  page.mouse.down()
+  page.mouse.move(800,390,steps=4)
+  page.mouse.up()
+  assert not check('master.paused')
+  page.keyboard.press('Space')
+  assert check('master.paused') and page.is_visible('#resume')
+  page.wait_for_timeout(330)
+  shot('pause')
+  click('#resume')
+  wait('!master.paused')
   click('#sound')
-  assert not check('master.muted')
+  assert check('!master.muted && !master.paused')
   if '--full' not in sys.argv:check('master.currentTime=34.6')
   wait("game.dataset.mode==='held' && !master.seeking",90000)
   assert check("master.paused && master.currentTime===35.375")
   assert page.locator('.spot:visible').count()==3
+  assert page.is_visible('#snap') and not page.is_visible('#resume')
+  if '--pause' in sys.argv:
+   click('#hand')
+   wait("game.dataset.mode==='touch' && take.currentTime>.55")
+   page.mouse.click(720,405)
+   assert check("take.paused && master.paused && master.currentTime===35.375")
+   frame_size(1280,720)
+   page.mouse.click(720,405)
+   wait('!take.paused')
+   assert not errors and not renders
+   print('PASS Chrome: click, space, drag, menu, screenshot 1080p/720p, dialogue timestamp, hotspot')
+   sys.exit(0)
   shot('held')
   bounds=page.locator('#stage').bounding_box()
   for x,y in [(600,200),(1090,527)]:
@@ -79,12 +185,12 @@ try:
    assert page.locator('#stage').bounding_box()==bounds
    assert check("game.dataset.mode==='held' && master.currentTime===35.375")
   click('#talk')
-  assert page.input_value('#model')=='gpt-5.4-mini'
+  assert check("document.querySelector('#model').value")=='gpt-5.4-mini'
   assert '20' in page.inner_text('#remaining')
   for option in ['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol']:
-   page.select_option('#model',option)
-   assert page.input_value('#model')==option
-  page.select_option('#model','gpt-5.4-mini')
+   choose(option)
+   assert check("document.querySelector('#model').value")==option
+  choose('gpt-5.4-mini')
   page.fill('#act','我是谁')
   with page.expect_request('**/api/story') as question:
    page.keyboard.press('Enter')
@@ -97,17 +203,17 @@ try:
   page.wait_for_timeout(460)
   shot('narration')
   if not remote:
-   page.select_option('#model','gpt-6-luna')
+   choose('gpt-6-luna')
    page.reload(wait_until='domcontentloaded')
    click('#talk')
-   assert page.input_value('#model')=='gpt-6-luna' and '19' in page.inner_text('#remaining')
+   assert check("document.querySelector('#model').value")=='gpt-6-luna' and '19' in page.inner_text('#remaining')
    for i in range(19):
     page.fill('#act','试问'+str(i))
     page.keyboard.press('Enter')
     wait("!document.querySelector('#line').hidden")
    assert page.is_disabled('#send') and page.is_disabled('#act')
    assert page.inner_text('#remaining')=='余 0 次'
-   page.select_option('#model','gpt-6.1-terra')
+   choose('gpt-6.1-terra')
    assert page.is_disabled('#send')
    # A reload starts muted; sound is enabled only after user input.
    assert check('master.muted')
@@ -128,7 +234,7 @@ try:
   wait("game.dataset.mode==='rescue' && !master.seeking")
   assert check("master.paused && master.currentTime===39.75")
   page.keyboard.press('Escape')
-  assert page.is_visible('#studio') and not renders
+  assert page.is_visible('#studio') and not renders and not page.is_visible('#finish')
   assert 'Seedance 2.5' in page.inner_text('#studio')
   page.wait_for_timeout(450)
   shot('studio')
@@ -152,6 +258,10 @@ try:
   shot('waiting')
   ready=True
   wait("game.dataset.mode==='branch' && !take.paused")
+  wait('take.currentTime>.6')
+  page.mouse.click(720,405)
+  assert check('take.paused && master.paused') and page.is_visible('#resume')
+  click('#resume')
   wait("game.dataset.mode==='blink'")
   wait("master.currentTime>40.56")
   shot('blink')

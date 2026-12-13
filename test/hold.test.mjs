@@ -54,7 +54,7 @@ test('three supplied clips retain their original rates, frames and audio',{skip:
    i===2?[1920,1080,900,undefined,'60/1']:[1280,720,[240,288][i],'aac','24/1'])
  }
 })
-test('the state machine blocks advancing without a finished branch',async()=>{
+test('the main timeline always stops at the rescue gate',async()=>{
  const {checkpoint,eyeOpen}=await import('../dist/hold-story.mjs')
  assert.equal(checkpoint(43,false),'held')
  assert.equal(checkpoint(43,true),'rescue')
@@ -66,6 +66,8 @@ test('the state machine blocks advancing without a finished branch',async()=>{
 test('paid request anchors on fall and moving clouds, not the old freeze',{skip:!existsSync('dist/media/cloudhold.mp4')},async()=>{
  const send=async (_,payload)=>{
   assert.equal(payload.model,'seedance-2.5')
+  assert.equal(payload.ratio,'adaptive')
+  assert.equal(payload.resolution,'1080p')
   const [,first,last]=payload.content
   assert.equal(first.role,'first_frame')
   assert.equal(last.role,'last_frame')
@@ -79,6 +81,21 @@ test('paid request anchors on fall and moving clouds, not the old freeze',{skip:
  }
  assert.equal(await submitShot('白鲸',{src:hold.src,time:39.75},40.25,send),'offline-test')
  await assert.rejects(submitShot('白鲸',{...hold,time:35.375},40.25,send),/invalid_frame/)
+})
+test('rescue delivery preserves 10-bit source and publishes a playable H264 copy',async t=>{
+ const {mkdtempSync,rmSync,readFileSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const {prepareRescue}=await import('../jobs.mjs')
+ const dir=mkdtempSync(join(tmpdir(),'rescue-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const file=join(dir,'clip.mp4')
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24','-frames:v','12','-c:v','libx265','-x265-params','log-level=error:pools=1','-pix_fmt','yuv420p10le',file])
+ const raw=readFileSync(file)
+ await prepareRescue(raw,file)
+ const {streams:[video]}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',file]))
+ assert.deepEqual([video.codec_name,video.pix_fmt,video.width,video.height,video.nb_frames],['h264','yuv420p',320,180,'12'])
+ assert.deepEqual(readFileSync(file+'.source'),raw)
 })
 test('new private cut has a separate entry, no requests from other frames',async t=>{
  const service=createService({access:'',secure:false})
