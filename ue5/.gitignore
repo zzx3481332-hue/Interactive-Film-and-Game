@@ -1,0 +1,8 @@
+Saved/
+Intermediate/
+DerivedDataCache/
+Binaries/
+Content/**/*.uasset
+Content/**/*.umap
+Content/**/*.ubulk
+__pycache__/
