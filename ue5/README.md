@@ -2,6 +2,22 @@
 
 这是拍摄源工程和动画初稿，不含已渲染的 UE5 影片、写实人头、服装或场景美术。服务器运行的是轨迹计算，非 GPU 云渲染。无 UE5 资产时不自动使用原画或旧片代替。请保留网页正在使用的两条片，直至候选片完成互动验收。
 
+## 0. 云端素材和本机显卡的独立试镜
+
+这条路径不依赖 UE 编辑器。与正式 MRQ 拍摄、另行确认的外部动作样片相互独立。禁止把预演交付成 UE5 影片。Python 不提供对外服务，只通过 SSH 读取校验过的二进制数据；默认不发起任何计费任务。
+
+1. 服务器制作目录用 0700 权限，放入本工程、`ue5/Saved/performance.zip`、`ue5/Saved/take.json`、`art/cloud`。预演从中使用三张既有概念稿。制作目录与线上 app、dist 和运行数据分离。
+2. 深度处理首次准备需要 [ONNX 权重文件](https://huggingface.co/onnx-community/depth-anything-v2-small/blob/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx)，存于制作目录的 depth.onnx，SHA-256 校验值在 opening.py。使用已生成的几何数据时无需再次下载权重。
+3. 在 Windows 工作站的独立 Python 3.12 环境中安装下列依赖。设置 FILM_STUDIO 为服务器制作目录绝对路径。先核验 SSH 主机指纹。代码及驱动在本机执行，渲染时纹理、深度走内存，不将引擎装进小容量系统盘。最终 MP4 保留在本机并校验回传服务器。
+
+```powershell
+python -m pip install numpy Pillow scipy opencv-python paramiko moderngl glcontext onnxruntime-directml
+python ue5/opening.py $env:FILM_HOST $env:FILM_USER $env:FILM_STUDIO --prompt --prepare
+python ue5/opening.py $env:FILM_HOST $env:FILM_USER $env:FILM_STUDIO --prompt
+```
+
+使用 FFmpeg、FFprobe 及支持 NVENC 的 NVIDIA 显卡。准备步骤输出三份 924×518 浮点深度数据；另一驱动若产生不同哈希，须手工核对后更新 GEOMETRY 清单，不跳过校验。渲染器由三角网格、投影纹理、灯火与肢体局部形变、前景粒子和原创合成声音组成。镜头时间为 0–3.5、3.5–5.5、5.5–8 秒。它是单视角立体预演，无法给出被遮挡的人物背面，也不是连续全身动作捕捉。不要拷贝进正式游戏。UE5 的正式任务仍须在能读到兼容 Windows 引擎、完整关卡与角色的 GPU 进程上运行；云端项目归档不等于已安装引擎。
+
 ## 1. 先拿到运动数据
 
 仓库根目录，Python 3.12，远程模式另需 Paramiko。将制作服务器的主机密钥预先核验并加入 SSH known_hosts。命令中的制作账号须有独立任务目录写权限。主机名、账号由环境变量设置；默认使用 SSH 密钥，可加 `--prompt` 交互输入密码。
