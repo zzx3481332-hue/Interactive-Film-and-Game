@@ -5,10 +5,11 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {submitVideo,lookup,materialize} from './engine.mjs'
+import {direction,bindAssets} from './lotus-assets.mjs'
 import {readJob,data} from './jobs.mjs'
 
 export const bridgeCuts=[[59,25],[52,51]]
-const style='One continuous 4-second photoreal cinematic moving shot, seamless between the exact two reference frames. Same adult Indian young man, black curls, stubble, beige rolled sleeves, dark olive vest, red scarf, barefoot, holding ONE glowing gold lotus lamp in the same hand, stormy blue cloud sea in warm sunlight. Preserve face, anatomy, grip, wind, altitude and forward momentum. No resets to falling upside down, no cuts, no dissolve, no text, no extra riders. '
+const style='One continuous 4-second photoreal cinematic moving shot, seamless between the exact two reference frames. stormy blue cloud sea in warm sunlight. Preserve face, anatomy, grip, wind, altitude and forward momentum. No resets to falling upside down, no cuts, no dissolve, no text, no extra riders. '
 const prompts=[
  'Track backward in front of the gliding man as his luminous wings arc upwards. The wings scatter into glowing motes in a gust and he dips forward still facing us. As the camera cranes up and retreats, a gigantic white winged elephant emerges from the mist directly behind him. Its trunk sweeps underneath, cradles him and starts lifting him forward in the final frame. His red scarf streams back.',
  'The white winged elephant completes its sweeping upward toss, the young man reaches toward the head of the enormous golden eagle passing below. Camera matches his movement and arcs smoothly above the feathers. The elephant banks into the mist behind. The same man glides belly down onto the golden eagle, cushions his landing with his free palm and looks up, still protecting his lamp. End in overhead tracking closeup as he begins to raise his chest.'
@@ -21,7 +22,7 @@ function frame(file,n){
 export async function sendBridge(files,i,send){
  if(i!==0&&i!==1)throw Error('invalid_cut')
  const [a,b]=bridgeCuts[i]
- return submitVideo(style+prompts[i],send,frame(files[i],a),4,frame(files[i+1],b))
+ return submitVideo(direction('fall','白羽飞象')+'\n'+style+prompts[i],send,frame(files[i],a),4,frame(files[i+1],b))
 }
 const digest=v=>createHash('sha256').update(v).digest('hex').slice(0,32)
 export function findOriginals(){
@@ -70,7 +71,7 @@ async function run(mode,expected){
   const file=path.join(data,id+'.json')
   let j=readJob(id)
   if(mode==='approve-two'){
-   j={id,kind:'video',status:'submitting',at:Date.now(),source,cut:bridgeCuts[i]}
+   j={id,kind:'video',status:'submitting',at:Date.now(),source,assets:bindAssets('fall','白羽飞象'),cut:bridgeCuts[i]}
    fs.writeFileSync(file,JSON.stringify(j),{flag:'wx',mode:0o600})
    try{j.upstream=await sendBridge(files,i);j.status='pending'}
    catch(e){j.status='uncertain';console.log('submission',i,e.name)}

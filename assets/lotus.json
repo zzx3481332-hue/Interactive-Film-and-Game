@@ -1,0 +1,177 @@
+{
+  "version": "1.0.0",
+  "masterSHA256": "8770920d1b011dd368e36a048d9829f00cc58c742ce3c1e034a19acc972e566b",
+  "fps": 24,
+  "assets": {
+    "hero": {
+      "type": "character",
+      "name": "持灯青年",
+      "frame": 12,
+      "lock": "同一位二十多岁的印度成年青年，暖棕肤色，浓黑眉、深棕眼、直鼻、清晰下颌线。自然黑卷发，发际线不变。上唇与下巴始终是均匀的短浅胡茬，两颊稀疏，不留络腮胡，不剃净，不改变骨相和年龄。",
+      "checks": [
+        "正脸、侧脸和转头后五官是否一致",
+        "上唇和下巴始终能看见浅胡茬，两颊无浓须",
+        "发际线、卷度和年龄是否恒定"
+      ]
+    },
+    "costume": {
+      "type": "wardrobe",
+      "name": "红巾旅行装",
+      "frame": 35,
+      "lock": "褪红棉围巾，米色亚麻卷袖，橄榄色旧马甲，深灰卷脚裤，棕色护腕，赤足。",
+      "checks": [
+        "围巾颜色、层次、风向无跳变",
+        "手腕、马甲、袖口、足部连续"
+      ]
+    },
+    "lamp": {
+      "type": "prop",
+      "name": "长明莲花灯",
+      "frame": 8,
+      "lock": "一盏小巧的鎏金莲花灯，重瓣嵌红宝石，细柄，单芯暖焰。取灯后始终由青年本人的右手握持，禁止镜像换手或复制。",
+      "checks": [
+        "一灯一焰、右手持灯",
+        "柄长、莲瓣与手掌比例一致"
+      ]
+    },
+    "elephant": {
+      "type": "creature",
+      "name": "白羽飞象",
+      "frame": 181,
+      "aliases": [
+        "飞象",
+        "白象",
+        "大象",
+        "白羽",
+        "翼象"
+      ],
+      "lock": "白羽飞象有灰白粗糙象皮、金色日轮额饰、金环长牙与一对象牙白羽翼。",
+      "checks": [
+        "羽翼从肩背展开，鼻、牙、额饰一致"
+      ]
+    },
+    "nandi": {
+      "type": "creature",
+      "name": "南迪",
+      "frame": 420,
+      "aliases": [
+        "南迪",
+        "白牛",
+        "神牛"
+      ],
+      "lock": "南迪是额饰金纹、戴金铃的巨大白色圣牛，双角向上弯曲。",
+      "checks": [
+        "牛角、额饰和金铃比例稳定"
+      ]
+    },
+    "garuda": {
+      "type": "creature",
+      "name": "迦楼罗",
+      "frame": 968,
+      "aliases": [
+        "金鹰",
+        "迦楼罗",
+        "金翼"
+      ],
+      "lock": "迦楼罗是金褐色层羽巨鹰，深色钩喙，翼缘透过暖金天光。",
+      "checks": [
+        "金羽方向、钩喙和背部落点正确"
+      ]
+    },
+    "shiva": {
+      "type": "sculpture",
+      "name": "湿婆神像",
+      "still": "dist/media/shiva.png",
+      "sha256": "d3d04e47f07ad7a132c82b6332c22b827eb19af076b2b4c1c9d6be4f8600975e",
+      "aliases": [
+        "湿婆",
+        "神像"
+      ],
+      "lock": "人形湿婆石雕，庄严平静，古石风化凿痕，火光沿浮雕掠过。",
+      "checks": [
+        "人形面容，不是象头神"
+      ]
+    },
+    "temple": {
+      "type": "location",
+      "name": "神殿内堂",
+      "frame": 43,
+      "lock": "深色雕花石柱、烟尘和琥珀灯火，逆光门洞。"
+    },
+    "road": {
+      "type": "location",
+      "name": "悬空石桥",
+      "frame": 142,
+      "lock": "古砂岩石桥冲出云层，日照边缘与冷色阴影分明。"
+    },
+    "cloud": {
+      "type": "location",
+      "name": "云海深渊",
+      "frame": 836,
+      "lock": "下方是蓝灰体积云与暖金侧光，保持高度、重力和风向。"
+    },
+    "city": {
+      "type": "location",
+      "name": "云海圣城",
+      "frame": 1132,
+      "lock": "云层托举金顶神殿与石拱桥，夕照沿塔群推移。"
+    }
+  },
+  "common": [
+    "hero",
+    "costume",
+    "lamp"
+  ],
+  "scenes": {
+    "theft": [
+      "temple",
+      "shiva",
+      "elephant"
+    ],
+    "chase": [
+      "road",
+      "elephant",
+      "nandi"
+    ],
+    "storm": [
+      "road",
+      "nandi"
+    ],
+    "bridge": [
+      "road",
+      "cloud"
+    ],
+    "fall": [
+      "cloud",
+      "garuda"
+    ],
+    "rescue": [
+      "cloud",
+      "garuda",
+      "city"
+    ]
+  },
+  "originals": {
+    "hero": [
+      "9c45f08557fd91aab1091b22b4ed1b3a.jpg"
+    ],
+    "elephant": [
+      "a6e425b422f1cacda872c032d2f40a22.jpg",
+      "a6452845bfe3ed92da77c95efa934b59.png",
+      "7f569196f5fb6a53654a8ca2872a480a.jpg"
+    ],
+    "lamp": [
+      "82d9d8a5323fb830220c3f0453fd5a4a.png"
+    ]
+  },
+  "rejects": [
+    {
+      "frame": 300,
+      "reason": "飞象追风：浓密络腮胡"
+    },
+    {
+      "frame": 660,
+      "reason": "断桥：浓上唇须和下颌须"
+    }
+  ]
+}

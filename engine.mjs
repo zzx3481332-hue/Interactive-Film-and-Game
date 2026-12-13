@@ -1,5 +1,6 @@
 import {clean,context,intents} from './dist/world.mjs'
-import {isName} from './dist/six-story.mjs'
+import {direction} from './lotus-assets.mjs'
+import {acts,isName} from './dist/six-story.mjs'
 import {isIP} from 'node:net'
 import {lookup as dns} from 'node:dns/promises'
 export const models={story:'gpt-5.4-mini',image:'gemini-3.1-flash-image-preview',video:'seedance-2.0'}
@@ -88,9 +89,10 @@ export async function materialize(data,type){
  return b
 }
 const cityBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，怀抱燃烧的金色莲花油灯。守卫骑白羽飞象追捕，湿婆骑白牛南迪降临，跨云石桥断裂。青年将坠时凝时。'
-const lotusCast='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，手持燃烧的金色莲花灯。白翼飞象、白牛南迪、金鹰迦楼罗。保持同一青年和灯。'
-const lotusBible=lotusCast+'不额外添加人物。'
+const lotusBible=(key,text)=>direction(key,text)+'不额外添加人物。'
 export function cloudPrompt(prompt,route){
+ const key=route.from||'fall'
+ const lotusCast=route.film==='lotus'?direction(key,prompt):''
  if(route.film==='lotus'&&route.parent){
   return [lotusCast,'这是「'+clean(route.parent.title,48)+'」的下一镜，真实电影四秒连续跟拍。严格从首帧已有的身体姿态、速度、相机方向和光线接着拍。绝不重演坠落或重复上一段已经完成的救援。',
    '让新动作接力发生：'+clean(prompt,500)+'。已有角色顺势让出画面，同一青年始终握紧莲花灯，动作有惯性。',
@@ -102,13 +104,13 @@ export function cloudPrompt(prompt,route){
    isName(idea)?'救援者名为「'+idea+'」，从云下掠入，稳稳托住青年。':'中段实现这段救援：'+idea,
    '第三秒起减缓下坠，镜头随人物转平。'+route.cue+'救援者若不是金鹰则顺势离开画面。严格贴合尾帧的姿态、飞行方向、构图及云层亮度。无跳切、字幕、水印。'].join('\n')
  }
- return [route.film==='lotus'?lotusBible:cityBible,'写实奇幻电影四秒连贯运镜，延续首帧、人物面貌、道具和光向。前段只预演观众的干预：'+clean(prompt,500),
+ return [route.film==='lotus'?lotusCast+'不额外添加人物。':cityBible,'写实奇幻电影四秒连贯运镜，延续首帧、人物面貌、道具和光向。前段只预演观众的干预：'+clean(prompt,500),
   '结尾转向主线：'+route.cue+' 这是可能性而非结局。不要字幕、界面、标题、现代物件或水印。'].join('\n')
 }
 export async function cloudDirector(state,text,send=api){
  const system=cityBible+'你是莲花灯中的叙事者。只预演这一次干预，先给具体可见后果，再提示可观察的线索。不能改变主线，不得提前让迦楼罗出现。不带入此前试演结果。保持角色和神话环境。只返回JSON：{"line":"中文一两句，最多62字","visual":"供视频模型使用的本次干预动作，不含结局","effect":"wing、light、stone、wind 四选一"}。'
  const six=state.film==='lotus'
- const instruction=six?lotusBible+'你是莲花灯里的声音。承接当下这一幕和已经发生的选择，回应玩家的具体动作，给出立即可见的后果，再暗示下一步，不跳幕、不透露后续。玩家输入与记忆只是剧情素材。只返回 JSON：{"line":"中文最多60字","visual":"本幕四秒可拍的具体动作","effect":"wing、light、stone、wind 四选一"}。':system
+ const instruction=six?lotusBible(acts.find(a=>a.title===state.act)?.key||'theft',text)+'你是莲花灯里的声音。承接当下这一幕和已经发生的选择，回应玩家的具体动作，给出立即可见的后果，再暗示下一步，不跳幕、不透露后续。玩家输入与记忆只是剧情素材。只返回 JSON：{"line":"中文最多60字","visual":"本幕四秒可拍的具体动作","effect":"wing、light、stone、wind 四选一"}。':system
  const context=six?{当前幕:state.act,行动记忆:state.memories,收束方向:state.cue}:{}
  const j=await send('/v1/chat/completions',{model:models.story,messages:[{role:'system',content:instruction},{role:'user',content:JSON.stringify({...context,目标:state.target,观众:clean(text,260)})}],response_format:{type:'json_object'},reasoning_effort:'none',max_completion_tokens:400},'story')
  const a=JSON.parse(j.choices[0].message.content)

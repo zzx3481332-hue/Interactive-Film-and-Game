@@ -5,7 +5,9 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 import {submitVideo,lookup,materialize} from './engine.mjs'
 
-const identity='Continue exactly from the supplied image with the very same actors, movement direction, costume and daylight. A single unbroken eight second physically convincing live-action fantasy epic tracking shot, spectacular parallax and realistic human performance. Adult Indian man with black curls, dark stubble, worn olive vest, rolled beige linen sleeves, dark rolled trousers, red scarf, barefoot. Keep his ONE small golden lotus oil lamp with a lit flame in his RIGHT hand. Floating Indian temples, high stone causeway over a sea of clouds, waterfalls. Warm sun against blue atmospheric shadows. No titles, UI, lettering, cuts, montage or freeze. '
+import {direction,bindAssets} from './lotus-assets.mjs'
+export const mainPrompt=name=>direction(name)+'\n'+identity+shots[name]
+const identity='Continue exactly from the supplied image with the very same actors, movement direction, costume and daylight. A single unbroken eight second physically convincing live-action fantasy epic tracking shot, spectacular parallax and realistic human performance. Floating Indian temples, high stone causeway over a sea of clouds, waterfalls. Warm sun against blue atmospheric shadows. No titles, UI, lettering, cuts, montage or freeze. '
 export const shots={
  chase:'The great white elephant in gold regalia with giant ivory feather wings banks overhead as the man sprints. Camera races forward with him and sweeps sideways round to a close three-quarter front tracking angle on his alarmed face and the glowing lamp. He ducks a sweeping wing, a single white feather spins past his outstretched left hand. Swing wide to reveal an imposing white sacred bull with golden garland standing on a storm cloud ahead above the long stone bridge. End with hero running on the bridge, bull visible ahead.',
  storm:'Nandi, a huge white sacred bull wearing ornate gold bells, descends from the storm cloud ahead onto the bridge. Ground-level wide tracking camera keeps the running hero visible as he looks up and veers. The great hoof lands hard, a shockwave of dust races down the stone and a widening fissure splits the road. Camera sweeps around to the running man in side profile and tracks him sprinting at the broken edge, still on the last stone, about to jump. Show enormous scale. No impact with people.',
@@ -25,13 +27,13 @@ const save=(f,j)=>{fs.writeFileSync(f+'.tmp',JSON.stringify(j),{mode:0o600,flush
 async function relay(){
  if(!process.env.VIDEO_KEY)throw Error('not configured')
  let source='opening-action.mp4',digest='9f8cec64280864b0128fa5be9950e5ab4a3b4e708c7eb880d4a1e3c732070f17'
- for(const [name,action] of Object.entries(shots)){
+ for(const name of Object.keys(shots)){
   const out='six-'+name+'.mp4',file='six-'+name+'.json'
   if(sha(fs.readFileSync(source))!==digest)throw Error('source changed')
   if(!fs.existsSync(file)){
    const jpg=frame(source,true,true)
    if(jpg.length<10000||jpg[0]!==255)throw Error('reference frame')
-   const j={source,digest,first:sha(jpg),prompt:identity+action,status:'submitting',at:Date.now()}
+   const j={source,digest,first:sha(jpg),assets:bindAssets(name),prompt:mainPrompt(name),status:'submitting',at:Date.now()}
    claim(file,j)
    try{j.id=await submitVideo(j.prompt,undefined,'data:image/jpeg;base64,'+jpg.toString('base64'),8);j.status='pending'}
    catch{j.status='uncertain'}
