@@ -33,7 +33,7 @@ export function continuation(rows,id,key){
  const j=rows.find(x=>x.id===id&&x.film==='lotus'&&x.kind==='video'&&x.from===key&&x.status==='ready')
  const edit=j?.edit
  const asset=edit?.asset||j?.asset
- if(!j||!/^art\/[a-f0-9]{32}\.mp4$/.test(asset))throw Error('invalid_parent')
+ if(!j||j.review||!/^art\/[a-f0-9]{32}\.mp4$/.test(asset))throw Error('invalid_parent')
  // Retain the uncut original for single playback. Replace its return-to-master
  // handle, so the new shot never starts after the hero has already landed.
  return {asset,index:edit?edit.frames-31:60,start:edit?.start??j.frame.time,ids:edit?.ids||[id],title:j.title}

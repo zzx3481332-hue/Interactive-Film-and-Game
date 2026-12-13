@@ -85,7 +85,10 @@ export function mergeJobs(current,incoming){
  for(const j of incoming){
   const prev=all.get(j.id)
   if(prev&&prev.status!=='pending'&&j.status==='pending')continue
-  all.set(j.id,{...prev,...j})
+  const entry={...prev,...j}
+  if(j.appearance==='approved'&&!j.review)delete entry.review
+  if(entry.review)delete entry.edit
+  all.set(j.id,entry)
  }
  return [...all.values()].sort((a,b)=>(b.at||0)-(a.at||0))
 }

@@ -38,7 +38,7 @@ export const at=t=>Number.isFinite(t)&&t>=0&&t<48?acts[Math.floor(t/8)]:undefine
 export function joinPlan(key,jobs){
  const index=acts.findIndex(a=>a.key===key)
  if(index<0)return null
- const available=new Map(jobs.filter(j=>j.film==='lotus'&&j.kind==='video'&&j.status==='ready'&&j.from===key&&j.asset&&at(j.frame?.time)?.key===key).map(j=>[j.id,j]))
+ const available=new Map(jobs.filter(j=>j.film==='lotus'&&j.kind==='video'&&j.status==='ready'&&!j.review&&j.from===key&&j.asset&&at(j.frame?.time)?.key===key).map(j=>[j.id,j]))
  for(const j of available.values()){
   const e=j.edit
   if(!e||!Array.isArray(e.ids)||!e.ids.length||e.ids.at(-1)!==j.id||new Set(e.ids).size!==e.ids.length)continue

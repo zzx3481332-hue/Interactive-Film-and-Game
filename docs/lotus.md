@@ -29,6 +29,8 @@
 4. 已完成的救援支线在“云海失重”右侧显示。点“合入主线”（旧单片为“观看并接入终幕”）后，持有片尾画面直到主片 40 秒就绪，再叠化回主片，下一停点为 46 秒。提前退出或单独回看则回到原暂停点。
 5. [殿堂材质与粒子](../dist/hall-effects.mjs)从开场门框纹饰和程序噪声生成凹凸贴图；灯台使用旋转体与莲瓣几何、火焰顶点着色器。粒子池共 3200 个位置，1950 个尘光、920 个余烬、330 个用于触摸爆发。退出停止渲染，重复进入复用场景。
 
+项目现使用[统一角色与镜头资产](lotus-assets.md)，导出参考包、切换制作复核与放行步骤见手册。
+
 ## 多条支线：首尾帧接力
 
 六幕版左上菜单 13px、行高 29px，底部字幕 15px、按钮高 36px。左栏「合入主线」和停点「继续」使用同一条已校验合成片。Esc 返回原暂停点，直达主线跳过余下画面。续拍时保留原件；支线标题按幕保存在浏览器内，最近两幕摘要作为对话记忆。重播不删除成片。
@@ -55,7 +57,7 @@
 - [入口服务](../server.mjs)：GET /api/info 查可用能力，POST /api/login 私人放映，POST /api/story 接收 text 与 state（film=lotus、time、target、memories），服务端按时间确定幕名与归线，调用 [cloudDirector](../engine.mjs)。没有服务时使用本地规则，并标识“本地预演”。
 - POST /api/render：明确确认后发送 kind=video、confirm=true、reel、state、frame={src:'media/lotus.mp4',time} 和 prompt。拒绝影片或时间不匹配的帧。服务端 [jobs.mjs](../jobs.mjs) 用 FFmpeg 截取本片帧，按提示和时间去重，轮询后由服务器保存实际文件。视频通道需要 VIDEO_KEY、FFmpeg；对话需要 STORY_KEY。只通过服务端环境配置。
 - POST /api/branches 通过浏览器随机 reel 取回清单，GET /api/job/:id 可读单任务状态。GET /art/:id.mp4 回看。左栏[支线树](../dist/rail.mjs)保留起点、标题、状态、输入和收尾提示。访客共用放映码，不是完整账户系统；不要公开分享放映码。
-- 独立部署使用 [服务单元](../deploy/lotus-film.service) 与 [反向代理片段](../deploy/lotus-film.conf)；把 server.mjs、jobs.mjs、engine.mjs、continuity.mjs、dist 放入 /opt/boundary-film/lotus。数据目录 lotus-data 仅服务账号可写，服务进程的 PATH 需包含 FFmpeg 和 FFprobe。复用原私人门禁，不共用原放映进程或任务目录。只在原放映所在站点额外包含新片段；先 nginx -t 再平滑加载。撤下时移除新增的两个 location 并停用 lotus-film，保留支线数据。
+- 独立部署使用 [服务单元](../deploy/lotus-film.service) 与 [反向代理片段](../deploy/lotus-film.conf)；把 server.mjs、jobs.mjs、engine.mjs、continuity.mjs、lotus-assets.mjs、assets/lotus.json、asset-review.mjs、dist 放入 /opt/boundary-film/lotus。数据目录 lotus-data 仅服务账号可写，服务进程的 PATH 需包含 FFmpeg 和 FFprobe。复用原私人门禁，不共用原放映进程或任务目录。只在原放映所在站点额外包含新片段；先 nginx -t 再平滑加载。撤下时移除新增的两个 location 并停用 lotus-film，保留支线数据。
 
 ## 验证
 

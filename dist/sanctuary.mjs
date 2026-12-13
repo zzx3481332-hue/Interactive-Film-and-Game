@@ -540,7 +540,10 @@ function review(job){
   $('line').textContent=''
   playTrial(edit?edit.asset:job.asset,{join:join&&!job.review,group:edit})
  }
- if(job.review)caption('首尾帧未匹配，已保留单段回看。',$('branchCue'))
+ if(job.review){
+  const reason={waiting:'造型待复核',rejected:'造型未通过复核'}[job.appearance]||'首尾帧未匹配'
+  caption(reason+'，已保留单段回看。',$('branchCue'))
+ }
  if(edit&&edit.clips.length>1){
   $('watch').textContent='只看这一段'
   $('watch').onclick=()=>{

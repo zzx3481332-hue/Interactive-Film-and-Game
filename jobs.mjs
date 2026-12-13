@@ -5,6 +5,7 @@ import path from 'node:path'
 import {createHash} from 'node:crypto'
 import {submitVideo,lookup,makeImage,materialize} from './engine.mjs'
 import {frameJPEG,publishTake} from './continuity.mjs'
+import {hold} from './asset-review.mjs'
 export const data=process.env.FILM_DATA||path.resolve('runtime/jobs')
 const busy=new Set()
 export function initJobs(){
@@ -25,9 +26,10 @@ export function readJob(id){
  if(!/^[a-f0-9]{32}$/.test(id)||!fs.existsSync(file(id)))return null
  return JSON.parse(fs.readFileSync(file(id),'utf8'))
 }
-export function visible({id,kind,status,asset,review}){
+export function visible({id,kind,status,asset,review,appearance}){
  const record={id,kind,status,asset}
- if(review)record.review=true
+ if(appearance)record.appearance=appearance.state
+ if(review||appearance&&appearance.state!=='approved')return {...record,review:true}
  if(kind==='video'&&status==='ready'&&/^[a-f0-9]{32}$/.test(id)){
   const file=path.join(data,'edits',id+'.json')
   if(fs.existsSync(file))record.edit=JSON.parse(fs.readFileSync(file,'utf8'))
@@ -39,7 +41,8 @@ async function finish(j,payload){
  const ext=j.kind==='video'?'mp4':bytes[0]===255?'jpg':bytes[0]===82?'webp':'png'
  const name=j.id+'.'+ext
  fs.writeFileSync(path.join(data,name),bytes)
- if(j.cut?.time){
+ if(j.cut?.manual)j.appearance=hold(bytes)
+ else if(j.cut?.time){
   try{await publishTake(data,j)}
   catch(e){console.warn('edit review',j.id,e.name);j.review=true}
  }
@@ -75,6 +78,7 @@ export async function sourceFrame(frame){
 export function renderID(kind,prompt,frame,cut){
  const key=[kind,prompt,frame?.src,frame?.time]
  if(cut)key.push(cut.time,cut.parent?.asset,cut.parent?.index)
+ if(cut?.assets)key.push(cut.assets.revision)
  return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,32)
 }
 export async function submitShot(prompt,frame,joinTime,send,cut){

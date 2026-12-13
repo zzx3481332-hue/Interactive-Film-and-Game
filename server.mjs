@@ -10,6 +10,7 @@ import {director,videoDirection,cloudDirector,cloudPrompt} from './engine.mjs'
 import {start,places,clean} from './dist/world.mjs'
 import {begin,data,initJobs,readJob,visible,archive,branches} from './jobs.mjs'
 import {continuation} from './continuity.mjs'
+import {bindAssets} from './lotus-assets.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
@@ -107,7 +108,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
         try{parent=continuation(branches(reel),body.continueFrom,route.from)}
         catch{return json(400,{})}
        }
-       cut={start:s.time,time,parent}
+       cut={start:s.time,time,parent,assets:bindAssets(route.from,label),manual:process.env.LOTUS_REVIEW==='manual'}
       }
       const prompt=(s.film?cloudPrompt:videoDirection)(label,{...route,parent:cut?.parent})
       const job=begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut)
