@@ -10,7 +10,7 @@ button:focus-visible{outline:1px dashed currentColor;outline-offset:3px}
 button svg{width:20px;height:20px;stroke-width:1.6}
 textarea,input{outline:0;box-shadow:none;resize:none;min-width:0}
 input::placeholder,textarea::placeholder{color:#a1b1bc}
-#game,#stage,#marks,#air,#depth,#lids,video{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#game,#stage,#marks,#air,#depth,video{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #game{position:fixed;overflow:hidden;user-select:none;pointer-events:auto}
 #stage{inset:50% auto auto 50%;transform:translate(-50%,-50%)}
 #take,#standby{opacity:0;transition:opacity .18s ease-out}
@@ -26,7 +26,6 @@ input::placeholder,textarea::placeholder{color:#a1b1bc}
 #controls button,#retry{border-radius:30px;height:42px;background:#06121dc9;color:var(--ivory)}
 #controls button{width:42px}
 #controls button:hover,#retry:hover{background:#08101b;color:var(--gold);transform:translateY(-2px)}
-[data-mode=blink] :is(#controls,#rail),[data-mode=branch]:has(#lids:not([hidden])) :is(#controls,#rail){display:none}
 #rail{position:absolute;top:max(3.5vh,env(safe-area-inset-top));left:max(2.5vw,env(safe-area-inset-left));font:15px/1.4 "Microsoft YaHei",sans-serif;text-shadow:var(--shade);isolation:isolate;pointer-events:none}
 #rail:before{content:"";position:absolute;z-index:-1;inset:-6vh -55px -42px -6vw;background:radial-gradient(ellipse at 34% 38%,#03111da8,transparent 74%)}
 #rail button{pointer-events:auto;text-shadow:inherit;letter-spacing:.05em;white-space:nowrap}
@@ -56,15 +55,34 @@ input::placeholder,textarea::placeholder{color:#a1b1bc}
 #branches img,#branches svg{height:16px;width:16px;flex:none}
 #backToHold{margin-left:auto;width:36px;height:36px}
 #backToHold svg{width:20px}
-.spot{pointer-events:auto;position:absolute;margin:-23px;width:46px;height:46px;color:var(--gold);--arm:32px;--line:89px;filter:drop-shadow(0 1px 3px #0a0807)}
-.spot:before{content:"";border:1.4px solid;border-radius:50%;width:15px;height:15px;background:radial-gradient(circle,#ffe397 0 31%,#331c0844 34%);box-shadow:0 0 6px #e5aa4d99;animation:beacon 2.8s ease-in-out infinite}
-.spot:after{content:"";position:absolute;top:calc(50% - 5px);left:calc(50% + 5px);height:1px;width:calc(var(--arm) * 1.4142 - 7px);transform-origin:left;transform:rotate(-45deg);background:currentColor}
-.spot span{position:absolute;left:calc(50% + var(--arm));bottom:calc(50% + var(--arm) - 1px);min-width:var(--line);border-bottom:1px solid;text-align:right;padding:0 5px 3px 8px;font:600 clamp(16px,1.22vw,22px)/1.2 var(--song);letter-spacing:.06em;white-space:nowrap;text-shadow:var(--shade);transition:padding-bottom .24s}
-.spot:hover span,.spot:focus-visible span{color:#ffefbd;padding-bottom:7px}
-#lamp{--line:99px;--arm:39px}
-#eyes:before{animation-delay:-1s;background:transparent}
-#hand:before{animation-delay:-2s}
-@keyframes beacon{50%{box-shadow:0 0 0 5px #ffdb9221,0 0 11px 1px #ffd36899}}
+.spot{pointer-events:auto;position:absolute;width:48px;height:48px;margin:-24px;touch-action:none;isolation:isolate;--size:clamp(19px,1.55vw,27px);-webkit-touch-callout:none}
+.spot>*{pointer-events:none}
+.spot video{inset:50% auto auto 50%;width:calc(var(--size)*6.32);height:auto;transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px));filter:drop-shadow(0 1px 3px #2f1809a1)}
+.spot:before{content:"";position:absolute;border-radius:50%;width:var(--size);height:var(--size);box-shadow:0 0 0 1px #fff4b8a3,0 0 12px #ffc66496;animation:beacon 2.5s ease-in-out infinite}
+.spot span{position:absolute;display:flex;align-items:center;gap:4px;white-space:nowrap;left:calc(50% + var(--size)*.75);color:#fff0bd;letter-spacing:.04em;text-shadow:var(--shade);font:600 clamp(13px,1vw,17px)/1.2 var(--song);transition:color .18s,transform .18s}
+.spot span:before{content:"";position:absolute;z-index:-1;inset:-8px -20px;background:radial-gradient(ellipse,#23180abe,transparent 72%)}
+.spot span svg{width:1em;height:1em}
+.spot:is(:hover,:focus-visible,.engaged) span{color:#fff9de;transform:translateY(-3px)}
+#eyes{cursor:grab}
+#eyes:not(.engaged) video{opacity:.68}
+.spot:after{pointer-events:none}
+.spot:is(:hover,.engaged,:focus-visible) video{filter:drop-shadow(0 0 5px #ffcb69)}
+@media(min-width:660px) and (max-width:1100px){
+ [data-mode=held] #nodes{max-width:calc(23vw - 6px);padding-left:27px}
+ [data-mode=held] #nodes>div{display:grid;gap:0}
+ [data-mode=held] #branches button{max-width:calc(23vw - 48px)}
+}
+#eyes span{left:auto;right:calc(50% + var(--size)*.75)}
+#eyes.engaged{cursor:grabbing}
+#eyes.engaged span{opacity:0}
+#lamp.engaged:after{content:"";position:absolute;width:calc(var(--size) + 10px);height:calc(var(--size) + 10px);border-radius:50%;background:conic-gradient(#fff5c1 var(--charge),transparent 0);mask:radial-gradient(closest-side,transparent 85%,black 88%);animation:charge .65s linear forwards}
+@property --charge{syntax:"<percentage>";initial-value:0%;inherits:false}
+@keyframes charge{to{--charge:100%}}
+@keyframes beacon{50%{box-shadow:0 0 0 6px #ffdb9221,0 0 15px 2px #ffd36899}}
+@media(max-width:620px){
+ #hand span{left:50%;translate:-50% -31px}
+ #lamp span{top:calc(50% + 19px);left:50%;translate:-50% 0}
+}
 @keyframes reveal{from{opacity:0}to{opacity:1}}
 #stage{touch-action:none}
 #marks{touch-action:none}
@@ -157,8 +175,6 @@ textarea{display:block;width:100%;font-size:18px;line-height:1.65;user-select:te
 @media(max-width:950px){
  #rail{font-size:14px;top:max(10px,env(safe-area-inset-top))}
  #nodes{max-height:calc(100dvh - 150px)}
- .spot,#lamp{--arm:23px;--line:53px}
- .spot span{font-size:14px}
  footer{width:64%}
 }
 @media(max-width:660px){
@@ -166,9 +182,6 @@ textarea{display:block;width:100%;font-size:18px;line-height:1.65;user-select:te
  #fold{font-size:15px}
  #rail:has(#nodes:not([hidden])){background:#071621dc;border-radius:14px;padding:3px 7px}
  #rail:has(#nodes:not([hidden])):before{display:none}
- .spot,#lamp{--arm:17px;--line:42px}
- .spot span{font-size:13px;padding:0 2px 2px 0}
- #hand,#hand span{transform:scaleX(-1)}
  footer{width:94%;bottom:max(70px,env(safe-area-inset-bottom))}
  #controls{bottom:12px;right:12px}
  .action{flex-wrap:wrap}

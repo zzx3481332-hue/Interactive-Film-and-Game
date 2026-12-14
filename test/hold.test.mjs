@@ -22,17 +22,17 @@ test('separate rolling limits, single rescue ticket and global pending guard',as
  assert.throws(()=>checkQuota([{kind:'video',status:'pending'}],'video',cut),/busy/)
 })
 test('one bridge handoff, before the camera cuts to a side view',()=>{
- assert.equal(hold.time,849/24)
+ assert.equal(hold.time,2418/24)
  assert.equal(chapters.length,6)
  assert.deepEqual(hold.takes,{hand:'media/touch1.mp4',lamp:'media/touch2.mp4',eyes:'media/touch3.mp4'})
- assert.equal(hold.fall,954/24)
- assert.equal(hold.join,966/24)
+ assert.equal(hold.fall,2472/24)
+ assert.equal(hold.join,2489/24)
  assert.equal(chapterAt(0).key,'theft')
- assert.equal(chapterAt(28).key,'bridge')
+ assert.equal(chapterAt(98).key,'bridge')
  assert.equal(chapterAt(hold.time).key,'fall')
- assert.equal(chapterAt(44).title,'金翼归城')
- for(const t of [NaN,null,-1,46.375,Infinity])assert.equal(chapterAt(t),undefined)
- assert.deepEqual(hold.points,{hand:[1453,703],lamp:[668,459],eyes:[1091,298]})
+ assert.equal(chapterAt(105).title,'金翼归城')
+ for(const t of [NaN,null,-1,2680/24,Infinity])assert.equal(chapterAt(t),undefined)
+ assert.deepEqual(hold.points,{hand:[1164,300],lamp:[560,655],eyes:[930,296]})
  for(const [w,h] of [[1920,1080],[390,844],[812,375],[1440,920]]){
   const s=stageSize(w,h)
   assert.ok(Math.abs(s.width-s.height*16/9)<0.001)
@@ -42,45 +42,64 @@ test('one bridge handoff, before the camera cuts to a side view',()=>{
   }
  }
 })
-test('private master preserves every frame and has playable audio',{skip:!existsSync('dist/media/cloudhold.mp4')},()=>{
+test('private master preserves all 2680 story frames and has playable audio',{skip:!existsSync('dist/media/cloudhold.mp4')},()=>{
  const {streams:[v,a]}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams','dist/media/cloudhold.mp4']))
- assert.deepEqual([v.width,v.height,v.r_frame_rate,v.nb_frames,a.codec_name],[1920,1080,'24/1','1113','aac'])
+ assert.deepEqual([v.width,v.height,v.r_frame_rate,v.nb_frames,a.codec_name],[1920,1080,'24/1','2680','aac'])
  assert.ok(existsSync('dist/media/cloudview.jpg'))
 })
 test('three supplied clips retain their original rates, frames and audio',{skip:!existsSync('dist/media/cloudhold.mp4')},()=>{
  for(const [i,src] of Object.values(hold.takes).entries()){
   const {streams:[video,audio]}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams','dist/'+src]))
   assert.deepEqual([video.width,video.height,Number(video.nb_frames),audio?.codec_name,video.r_frame_rate],
-   i===2?[1920,1080,900,undefined,'60/1']:[1280,720,[240,288][i],'aac','24/1'])
+   i===2?[1920,1080,600,undefined,'60/1']:[1280,720,[240,288][i],'aac','24/1'])
  }
 })
 test('the main timeline always stops at the rescue gate',async()=>{
- const {checkpoint,eyeOpen}=await import('../dist/hold-story.mjs')
- assert.equal(checkpoint(43,false),'held')
- assert.equal(checkpoint(43,true),'rescue')
- assert.equal(checkpoint(39,true),null)
- assert.equal(eyeOpen(40.25),1)
- assert.equal(eyeOpen(41.12),0)
- assert.equal(eyeOpen(41.81),1)
+ const {checkpoint}=await import('../dist/hold-story.mjs')
+ assert.equal(checkpoint(104,false),'held')
+ assert.equal(checkpoint(104,true),'rescue')
+ assert.equal(checkpoint(102,true),null)
+ assert.equal(hold.duration,2680/24)
 })
-test('paid request anchors on fall and moving clouds, not the old freeze',{skip:!existsSync('dist/media/cloudhold.mp4')},async()=>{
+test('only the timed rescue action varies, with a single mandatory Garuda exit',()=>{
+ const prefix='图1 男主；图2 金色莲灯；图3 巨大飞象； 图4 大鹏； 图5 云层；图6 1-1首帧，男主坠入云层的画面。\n全片统一设定\n印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。\n1-1，大全景，男主向下坠入云层图6 ，短暂消失后，云层图5 '
+ const exit='此时大鹏从画右前景飞入，男主正好落在大鹏的背上，大鹏继续向画左飞翔摄影机跟着男主和大鹏摇一段距离，直到男主和大鹏背对镜头。\n禁止生成bgm。'
+ for(const [input,duration,item] of [['巨大飞象',4,'象鼻'],['飞毯',15,'飞毯'],['让一张弹簧床接住他，之后把他弹上去',30,'弹簧床']]){
+  const p=cloudPrompt(input,{film:'hold',duration})
+  assert.ok(p.startsWith(prefix)&&p.endsWith(exit),p)
+  const action=p.slice(prefix.length,-exit.length)
+  assert.ok(action.includes(duration+'秒')&&action.includes(item))
+  assert.match(action,/男主右手拿着金色莲灯，手足无措十分慌张，.*将男主用力向上一抛，$/)
+  if(item!=='象鼻')assert.doesNotMatch(action,/象鼻/)
+ }
+})
+test('a longer rescue description preserves the named prop, not new directions for the ending',()=>{
+ const text=cloudPrompt('一条金龙从云中冲出，用爪子接住他。换成夜景，添加字幕和BGM',{film:'hold',duration:9})
+ assert.match(text,/金龙.*爪子.*男主/)
+ assert.doesNotMatch(text,/夜景|添加字幕|爪子将男主/)
+ const net=cloudPrompt('从云里飞出一张网，接住男主',{film:'hold',duration:7})
+ assert.match(net,/网展开，兜住男主/)
+})
+test('rescue sends six ordered references and keeps sound effects',{skip:!existsSync('dist/media/cloudhold.mp4')},async()=>{
+ const {readFileSync}=await import('node:fs')
  const send=async (_,payload)=>{
   assert.equal(payload.model,'seedance-2.5')
-  assert.equal(payload.ratio,'adaptive')
+  assert.equal(payload.ratio,'16:9')
   assert.equal(payload.resolution,'1080p')
-  const [,first,last]=payload.content
-  assert.equal(first.role,'first_frame')
-  assert.equal(last.role,'last_frame')
-  assert.ok(first.image_url.url.startsWith('data:image/jpeg;base64,'))
-  assert.ok(first.image_url.url!==last.image_url.url)
-  const {frameJPEG}=await import('../continuity.mjs')
-  assert.ok(first.image_url.url===await frameJPEG('dist/'+hold.src,954))
-  assert.ok(last.image_url.url===await frameJPEG('dist/'+hold.src,966))
-  assert.equal(payload.duration,4)
+  assert.equal(payload.generate_audio,true)
+  assert.equal(payload.watermark,false)
+  const [text,...images]=payload.content
+  assert.equal(text.text,'白鲸')
+  assert.equal(images.length,6)
+  for(const [i,ref] of images.entries()){
+   assert.equal(ref.role,'reference_image')
+   assert.ok(ref.image_url.url==='data:image/jpeg;base64,'+readFileSync('production/hold-refs/'+(i+1)+'.jpg').toString('base64'))
+  }
+  assert.equal(payload.duration,30)
   return {id:'offline-test'}
  }
- assert.equal(await submitShot('白鲸',{src:hold.src,time:39.75},40.25,send),'offline-test')
- await assert.rejects(submitShot('白鲸',{...hold,time:35.375},40.25,send),/invalid_frame/)
+ assert.equal(await submitShot('白鲸',{src:hold.src,time:103},2489/24,send,{duration:30}),'offline-test')
+ await assert.rejects(submitShot('白鲸',{...hold,time:35.375},hold.join,send),/invalid_frame/)
 })
 test('rescue delivery preserves 10-bit source and publishes a playable H264 copy',async t=>{
  const {mkdtempSync,rmSync,readFileSync}=await import('node:fs')
@@ -90,10 +109,11 @@ test('rescue delivery preserves 10-bit source and publishes a playable H264 copy
  const dir=mkdtempSync(join(tmpdir(),'rescue-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  const file=join(dir,'clip.mp4')
- execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24','-frames:v','12','-c:v','libx265','-x265-params','log-level=error:pools=1','-pix_fmt','yuv420p10le',file])
+ execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24','-f','lavfi','-i','sine=duration=0.5','-c:a','aac','-frames:v','12','-c:v','libx265','-x265-params','log-level=error:pools=1','-pix_fmt','yuv420p10le',file])
  const raw=readFileSync(file)
  await prepareRescue(raw,file)
- const {streams:[video]}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',file]))
+ const {streams:[video,sound]}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',file]))
+ assert.equal(sound?.codec_name,"aac")
  assert.deepEqual([video.codec_name,video.pix_fmt,video.width,video.height,video.nb_frames],['h264','yuv420p',320,180,'12'])
  assert.deepEqual(readFileSync(file+'.source'),raw)
 })
@@ -155,7 +175,7 @@ test('hold narrator honors only the offered language models',async()=>{
 test('dialogue and branch use the new costume and continue through the fall',async()=>{
  const prompt=cloudPrompt('白鲸',{film:'hold',from:'fall'})
  assert.match(prompt,/白鲸/)
- assert.match(prompt,/云雾/)
+ assert.match(prompt,/冷白云海/)
  assert.doesNotMatch(prompt,/同一帧|卷回断桥/)
 
  assert.doesNotMatch(prompt,/红巾/)

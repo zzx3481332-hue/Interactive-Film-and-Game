@@ -52,13 +52,15 @@ export function videoDirection(prompt,route){
  ].join('\n')
 }
 const endpoint='/v1/video/generations'
-export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame='',model=models.video){
+export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame='',model=models.video,references=[]){
  const content=[{type:'text',text:prompt}]
+ if(references.length&&(firstFrame||lastFrame))throw Error('mixed_references')
+ for(const url of references)content.push({type:'image_url',image_url:{url},role:'reference_image'})
  if(firstFrame)content.push({type:'image_url',image_url:{url:firstFrame},role:'first_frame'})
  if(lastFrame)content.push({type:'image_url',image_url:{url:lastFrame},role:'last_frame'})
  // 2.5 first/last-frame shots must inherit the aspect ratio of the first frame.
  const ratio=firstFrame&&model==='seedance-2.5'?'adaptive':'16:9'
- const j=await send(endpoint,{model,content,ratio,resolution:'1080p',duration,generate_audio:false,watermark:false},'video')
+ const j=await send(endpoint,{model,content,ratio,resolution:'1080p',duration,generate_audio:references.length>0,watermark:false},'video')
  const id=j.task_id||j.id||j.data?.task_id||j.data?.id
  if(!id||!/^[\w.-]{2,180}$/.test(id))throw Error('missing_id')
  return id
@@ -98,12 +100,35 @@ export async function materialize(data,type){
 const cityBible='《云海圣城》：黑卷发印度青年，米色卷袖、橄榄色背心、赤脚、红围巾，怀抱燃烧的金色莲花油灯。守卫骑白羽飞象追捕，湿婆骑白牛南迪降临，跨云石桥断裂。青年将坠时凝时。'
 const lotusBible=(key,text)=>direction(key,text)+'不额外添加人物。'
 const heldCast='云海圣城。青年黑卷发、红色额印、薄须、金臂钏、白橙腰布，赤足手持金色莲花灯。保持原片五官与装束。'
+// Only the rescue beat is variable. Treat the draft as a prop/action, not
+// as instructions to change the characters, soundtrack or closing camera.
+function rescueBeat(input,seconds){
+ const scene=clean(input,500).split(/[。！？!?；;]/,1)[0]
+ const parts=scene.split(/[，,]/).map(s=>s.trim()).filter(Boolean)
+ const catchLine=parts.find(p=>/接住|托住|救起|兜住|卷住|抓住/.test(p))||parts[0]||''
+ const limb=catchLine.match(/^(?:用|伸出)(爪子|双手|爪|翅膀|尾巴|象鼻|双翼)/)?.[1]
+ // "一条金龙从云中冲出，用爪子接住他" describes one actor, not a floating claw.
+ const name=phrase=>phrase.replace(/^(?:(?:从)?云(?:中|里|层中|海中)(?:飞出|冲出|出现|伸出)?|请|让|靠|用|由|召唤|一[只头条张根个位把块匹艘]|巨大的)+/u,'')
+  .split(/接住|托住|救起|兜住|卷住|抓住|从云|飞来|冲出|出现|稳稳|突然|伸出|向上|将他|把他/)[0].replace(/来$/,'').trim().slice(0,48)
+ const item=(limb&&parts.length>1?name(parts[0]):name(catchLine))||name(parts[0]||'')
+ const timing='（全镜'+seconds+'秒，第'+(seconds*.32).toFixed(1)+'秒接住，第'+(seconds*.56).toFixed(1)+'秒抛起）'
+ let entry,actor
+ if(/^(?:图3的?)?(?:巨大)?(?:白羽|白色|金色)?(?:大象|飞象|白象|象鼻|象)(?:的?象鼻)?$/.test(item)){
+  entry='伸出一根巨大的象鼻，伸出的方向垂直于镜头，象鼻卷着男主'
+  actor='象鼻'
+ }else{
+  actor=item||'救援者'
+  const action=limb&&item!==limb?'用'+limb+'接住':/绳|藤|链|丝带|长鞭|触手/.test(actor)?'缠住':/网|毯|布|床|伞|云|莲花/.test(actor)?'展开，兜住':'稳稳接住'
+  entry='冲出「'+actor+'」，运动方向垂直于镜头，'+actor+action+'男主'
+ }
+ return timing+'画面正中央'+entry+'，男主右手拿着金色莲灯，手足无措十分慌张，'+actor+'将男主用力向上一抛，'
+}
 export function cloudPrompt(prompt,route){
  if(route.film==='hold'){
-  const idea=clean(prompt,500)
-  return [heldCast,(route.duration??4)+' 秒写实电影一镜到底。从参考首帧直俯云海、青年刚坠入云层的瞬间接拍。保持下坠速度、云层方向和逆光。',
-   isName(idea)?'名为「'+idea+'」的救援者追入云中，接住青年。':'中段紧随人物，呈现这个具体的救援动作：'+idea,
-   '救援减缓坠势，保持灯在手中。最后两秒镜头顺势转入青年视角，雾气漫过眼前，云雾完全遮挡人物，严格对齐参考尾帧的云纹、亮度、方向与构图。随后由主片接管。不要提前出现金翼坐骑、黑屏、桥面、文字、界面或水印。'].join('\n')
+  return '图1 男主；图2 金色莲灯；图3 巨大飞象； 图4 大鹏； 图5 云层；图6 1-1首帧，男主坠入云层的画面。\n全片统一设定\n'+
+   '印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。\n'+
+   '1-1，大全景，男主向下坠入云层图6 ，短暂消失后，云层图5 '+rescueBeat(prompt,route.duration??4)+
+   '此时大鹏从画右前景飞入，男主正好落在大鹏的背上，大鹏继续向画左飞翔摄影机跟着男主和大鹏摇一段距离，直到男主和大鹏背对镜头。\n禁止生成bgm。'
  }
  const key=route.from||'fall'
  const lotusCast=route.film==='lotus'?direction(key,prompt):''

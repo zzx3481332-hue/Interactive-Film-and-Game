@@ -13,7 +13,7 @@ import {continuation} from './continuity.mjs'
 import {bindAssets} from './lotus-assets.mjs'
 import {hold,chapterAt,voices,rescueLength,validLength} from './dist/hold-story.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
-const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',mp4:'video/mp4',mp3:'audio/mpeg',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
+const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webm:'video/webm',mp4:'video/mp4',mp3:'audio/mpeg',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
  if(!fs.existsSync(f))return res.writeHead(404).end()
  const size=fs.statSync(f).size
@@ -100,9 +100,12 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     }
     if(p==='api/render'){
      const {kind}=body
+     // A previous desktop release can submit only its original pair. Translate
+     // the media cue for the worker; keep that player's receipt on its clock.
+     const legacy=!!pass&&s.film==='hold'&&s.time===39.75
      if(s.film==='hold'){
       if(body.duration!==undefined&&!validLength(body.duration))return json(400,{})
-      if(!reel||kind!=='video'||s.time!==hold.fall||body.frame?.src!==hold.src||body.frame.time!==hold.fall||
+      if(!reel||kind!=='video'||(!legacy&&s.time!==hold.fall)||body.frame?.src!==hold.src||body.frame.time!==s.time||
        body.continueFrom!==undefined||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run))return json(400,{})
       const existing=branches(reel).find(j=>j.film==='hold'&&j.run===body.run)
       if(existing)return json(202,existing)
@@ -115,7 +118,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const six=s.film==='lotus'
       if(six?(!reel||body.frame?.src!=='media/lotus.mp4'||body.frame.time!==s.time):body.frame?.src==='media/lotus.mp4')return json(400,{})
       if(s.film==='sanctuary'&&(!body.frame||body.frame.src!=='media/sanctuary.mp4'||!Number.isFinite(body.frame.time)||body.frame.time<0||body.frame.time>holdAt+.05))return json(400,{})
-      const route=s.film==='hold'?{film:'hold',from:'fall',to:'rescue',joinTime:hold.join,run:body.run,cue:'云雾漫过视线，金翼即将破云。'}:
+      const route=s.film==='hold'?{film:'hold',from:'fall',to:'rescue',joinTime:legacy?40.25:hold.join,run:body.run,cue:'大鹏由右向左飞行，载着手持金色莲灯的男主背对镜头。'}:
        six?{film:'lotus',...lotusRoute(s.time,body.rescue)}:s.film?cueAt(body.frame.time):routeFor(s,body.frame?.src),label=clean(body.prompt,500)
       let cut
       if(s.film==='hold'){
@@ -134,7 +137,8 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
        cut={start:s.time,time,parent,assets:bindAssets(route.from,label),manual:process.env.LOTUS_REVIEW==='manual'}
       }
       const prompt=(s.film?cloudPrompt:videoDirection)(label,{...route,parent:cut?.parent})
-      const job=begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut,pass)
+      const job=legacy?begin(kind,prompt,{src:hold.src,time:hold.fall},hold.join,cut,pass):
+       begin(kind,prompt,body.frame,cut?.time??route.joinTime,cut,pass)
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
       if(s.film)entry.title=(six||s.film==='hold'?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)
@@ -162,7 +166,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
    if(p==='api/info')return json(200,{story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
    if(p.startsWith('api/job/')){const j=readJob(p.slice(8));return j?json(200,visible(j)):json(404,{})}
    if(/^art\/(sample|[0-9a-f]{32})\.(mp4|jpg|png|webp)$/.test(p))return sendFile(req,res,path.join(data,p.slice(4)))
-   if(p===''||p==='media/title-theme.mp3'||p==='media/shiva.png'||p==='media/city-logo.png'||p==='media/city-icon.png'||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))
+   if(p===''||/^media\/(press|tap|drag)\.webm$/.test(p)||p==='media/title-theme.mp3'||p==='media/shiva.png'||p==='media/city-logo.png'||p==='media/city-icon.png'||/^(?:media\/)?[a-zA-Z0-9_-]+(?:\.min)?\.(?:js|css|mjs|mp4|woff2|svg|jpg|webp)$/.test(p))return sendFile(req,res,'dist/'+(p||'index.html'))
    json(404,{})
   }catch(e){
    const limited=['busy','limit','pass_limit','dialogue_limit'].includes(e.message)

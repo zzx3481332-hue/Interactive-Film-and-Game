@@ -64,7 +64,7 @@ export async function prepareRescue(bytes,file){
  await storeRescue(Buffer.isBuffer(bytes)?[bytes]:bytes,source)
  try{
   await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-xerror','-y','-protocol_whitelist','file',
-   '-f','mov','-threads','2','-i',source,'-map','0:v:0','-an','-c:v','libx264','-preset','veryfast',
+   '-f','mov','-threads','2','-i',source,'-map','0:v:0','-map','0:a:0?','-c:a','aac','-b:a','192k','-c:v','libx264','-preset','veryfast',
    '-threads','2','-pix_fmt','yuv420p','-crf','16','-movflags','+faststart',temp],
    {timeout:300000,windowsHide:true})
   fs.renameSync(temp,file)
@@ -119,13 +119,19 @@ export function renderID(kind,prompt,frame,cut){
  if(cut?.assets)key.push(cut.assets.revision)
  return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,32)
 }
-export async function submitShot(prompt,frame,joinTime,send,cut){
+// Order is part of the film contract. No reference comes from a player URL.
+function rescueReferences(){
+ return [1,2,3,4,5,6].map(index=>{
+  const bytes=fs.readFileSync('production/hold-refs/'+index+'.jpg')
+  if(bytes.length<1024||bytes.readUInt16BE(0)!==0xffd8||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('invalid_reference')
+  return 'data:image/jpeg;base64,'+bytes.toString('base64')
+ })
+}
+export async function submitShot(prompt,frame,joinTime,send,cut,references){
  if(frame?.src===master.src){
   if(joinTime!==master.join)throw Error('invalid_frame')
-  const file=sourceFile(frame)
-  const first=await frameJPEG(file,master.fall*24)
-  const last=await frameJPEG(file,master.join*24)
-  return submitVideo(prompt,send,first,cut?.duration??rescueLength.min,last,master.videoModel)
+  sourceFile(frame)
+  return submitVideo(prompt,send,'',cut?.duration??rescueLength.min,'',master.videoModel,references??rescueReferences())
  }
  if(cut){
   const file=sourceFile(frame)
@@ -188,12 +194,13 @@ export function begin(kind,prompt,frame,joinTime,cut,pass){
  if(prior)return visible(prior)
  const recent=fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>readJob(n.slice(0,32))).filter(j=>j.at>Date.now()-86400000)
  checkQuota(recent,kind,cut)
+ const references=frame?.src===master.src?rescueReferences():undefined
  pass?.debit('video',id)
  const j=save({id,kind,at:Date.now(),status:'pending',cut})
  ;(async()=>{
   try{
    if(kind==='image')await finish(j,await makeImage(prompt))
-   else {j.upstream=await submitShot(prompt,frame,joinTime,undefined,cut);save(j);await poll(j)}
+   else {j.upstream=await submitShot(prompt,frame,joinTime,undefined,cut,references);save(j);await poll(j)}
   }catch(e){console.warn('create',j.id,e.name);save({...j,status:/^provider_4/.test(e.message)?'failed':'uncertain'})}
  })()
  return visible(j)

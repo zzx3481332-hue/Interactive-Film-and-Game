@@ -55,6 +55,9 @@ Section
  File "..\dist\media\touch1.mp4"
  File "..\dist\media\touch2.mp4"
  File "..\dist\media\touch3.mp4"
+ File "..\dist\media\press.webm"
+ File "..\dist\media\tap.webm"
+ File "..\dist\media\drag.webm"
  File "..\dist\media\reel.svg"
  SetCompress auto
  SetOutPath "$INSTDIR"
@@ -67,7 +70,7 @@ Section
  CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe" "" "$INSTDIR\city.ico" 0
  CreateShortCut "$SMPROGRAMS\云海圣城（浏览器版）.lnk" "$INSTDIR\CloudSanctuary.exe" "--browser" "$INSTDIR\city.ico" 0
  WriteRegStr HKCU "${UNINST}" "DisplayName" "${APP}"
- WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.3"
+ WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.4"
  WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\city.ico,0"
  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  done:
@@ -112,6 +115,9 @@ Section "Uninstall"
  Delete "$INSTDIR\media\touch1.mp4"
  Delete "$INSTDIR\media\touch2.mp4"
  Delete "$INSTDIR\media\touch3.mp4"
+ Delete "$INSTDIR\media\press.webm"
+ Delete "$INSTDIR\media\tap.webm"
+ Delete "$INSTDIR\media\drag.webm"
  Delete "$INSTDIR\media\reel.svg"
  RMDir "$INSTDIR\media"
  RMDir "$INSTDIR"

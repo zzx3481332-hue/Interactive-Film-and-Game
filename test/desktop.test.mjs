@@ -47,7 +47,7 @@ test('desktop pass scopes, persistent shared quota, confirmation and duplicate t
  const statuses=await Promise.all([story,{...story,reel:'d'.repeat(32)}].map(async body=>(await request('api/story',body)).status))
  assert.deepEqual(statuses.sort(),[200,429])
  assert.deepEqual(upstream,['www.anyfast.ai'])
- const video={kind:'video',frame:{src:'media/cloudhold.mp4',time:39.75},state:{film:'hold',time:39.75},prompt:'云',run,reel}
+ const video={kind:'video',frame:{src:'media/cloudhold.mp4',time:103},state:{film:'hold',time:103},prompt:'云',run,reel}
  assert.equal((await request('api/render',video)).status,400)
  assert.deepEqual((await info()).balance,{story:0,video:1})
  if(fs.existsSync('dist/media/cloudhold.mp4')){
@@ -61,12 +61,16 @@ test('desktop pass scopes, persistent shared quota, confirmation and duplicate t
   const id=(await first.json()).id
   assert.equal((await (await request('api/render',confirmed)).json()).id,id)
   assert.equal((await request('api/render',{...confirmed,run:'f'.repeat(32)})).status,429)
+  // 1.1.2–3 installers speak the original timeline but share the same gate.
+  const previous={...confirmed,run:'d'.repeat(32),frame:{...video.frame,time:39.75},state:{...video.state,time:39.75}}
+  assert.equal((await request('api/render',previous)).status,429)
+  assert.equal((await request('api/render',{...previous,state:video.state})).status,400)
   assert.deepEqual((await info()).balance,{story:0,video:0})
   for(let i=0;i<200&&(await info()).branches[0].status==='pending';i++)await new Promise(r=>setTimeout(r,100))
   assert.deepEqual(upstream,['www.anyfast.ai','www.anyfast.com.cn'])
   assert.equal(requestVideo.duration,30)
-  assert.match(requestVideo.content[0].text,/30 秒/)
-  assert.deepEqual(requestVideo.content.slice(1).map(c=>c.role),['first_frame','last_frame'])
+  assert.match(requestVideo.content[0].text,/30秒/)
+  assert.deepEqual(requestVideo.content.slice(1).map(c=>c.role),Array(6).fill('reference_image'))
   assert.equal((await request('api/branches',{reel:'c'.repeat(32)})).status,200)
   assert.equal((await (await request('api/branches',{reel:'c'.repeat(32)})).json()).branches.length,0)
  }

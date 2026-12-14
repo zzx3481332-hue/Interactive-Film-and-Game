@@ -1,26 +1,80 @@
-import {eyeOpen,chapterAt,turnLimit} from './hold-story.mjs'
+import {chapterAt,turnLimit} from './hold-story.mjs'
 
-export function eyelid(lids,open){
- lids.hidden=open>=1
- lids.style.background=open<=.001?'black':
-  'radial-gradient(ellipse 150% '+(open*142)+'% at 50% 48%,transparent 52%,#000 80%)'
-}
-
-// Keep looking through the same moving cloud texture as the branch tail.
-export function blink({movie,take,game,lids},done){
- lids.hidden=false
- take.classList.remove('playing')
- function update(){
-  const t=movie.currentTime,open=eyeOpen(t)
-  eyelid(lids,open)
-  if(open<=.001)game.dataset.blacked='true'
-  if(t<41.79)requestAnimationFrame(update)
-  else{
-   lids.hidden=true
-   done()
+// Pointer capture belongs to the light, never to the film. Short taps on the
+// two continuous gestures must not also fire the button's synthetic click.
+export function bindSpots({marks,points,stop,resume,open}){
+ let gesture
+ const buttons=Array.from(marks.querySelectorAll('button'))
+ function reset(){
+  if(!gesture)return
+  const {b,timer}=gesture
+  gesture=null
+  clearTimeout(timer)
+  b.classList.remove('engaged')
+  b.style.removeProperty('--dx')
+  b.style.removeProperty('--dy')
+  const fx=b.querySelector('video')
+  fx.pause()
+  fx.currentTime=0
+ }
+ function cancel(){
+  if(!gesture)return
+  reset()
+  resume()
+ }
+ function fire(b){
+  reset()
+  b.blur()
+  open(b.id)
+ }
+ for(const b of buttons){
+  const [x,y]=points[b.id]
+  b.style.left=x/19.2+'%'
+  b.style.top=y/10.8+'%'
+  const fx=b.querySelector('video')
+  fx.muted=true
+  fx.loop=b.id==='hand'
+  b.oncontextmenu=e=>e.preventDefault()
+  b.onpointerdown=e=>{
+   if(gesture||!e.isPrimary||e.button!==0||marks.hidden)return
+   e.preventDefault()
+   stop()
+   b.setPointerCapture(e.pointerId)
+   gesture={b,id:e.pointerId,x:e.clientX,y:e.clientY}
+   b.classList.add('engaged')
+   fx.currentTime=0
+   fx.play().catch(()=>{})
+   if(b.id==='lamp')gesture.timer=setTimeout(()=>fire(b),650)
+   if(b.id==='eyes')gesture.timer=setTimeout(()=>fx.pause(),280)
+  }
+  b.onpointermove=e=>{
+   if(gesture?.id!==e.pointerId)return
+   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y
+   const distance=Math.hypot(dx,dy)
+   if(b.id==='eyes'){
+    b.style.setProperty('--dx',dx+'px')
+    b.style.setProperty('--dy',dy+'px')
+    if(distance>=28)fire(b)
+   }else if(distance>(b.id==='lamp'?14:7))cancel()
+  }
+  b.onpointerup=e=>{
+   if(gesture?.id!==e.pointerId)return
+   if(b.id==='hand'&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<=7)fire(b)
+   else cancel()
+  }
+  b.onlostpointercapture=b.onpointercancel=e=>{if(e.pointerId===gesture?.id)cancel()}
+  b.onclick=e=>{if(!e.detail&&!marks.hidden)fire(b)}
+ }
+ addEventListener('blur',cancel)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()})
+ return active=>{
+  reset()
+  for(const b of buttons){
+   const fx=b.querySelector('video')
+   if(active&&b.id==='hand')fx.play().catch(()=>{})
+   else fx.pause()
   }
  }
- update()
 }
 
 // A single-select listbox. The trigger is also the value sent to the narrator.

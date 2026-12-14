@@ -22,4 +22,7 @@ dist/media/city-icon.png
 dist/media/touch1.mp4
 dist/media/touch2.mp4
 dist/media/touch3.mp4
+dist/media/press.webm
+dist/media/tap.webm
+dist/media/drag.webm
 .impeccable/**/roll.json

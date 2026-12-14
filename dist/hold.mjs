@@ -1,7 +1,7 @@
 import './fx.mjs'
-import {hold,checkpoint,stageSize,voices,chapters,chapterAt,eyeOpen,rescueLength,validLength} from './hold-story.mjs'
+import {hold,checkpoint,stageSize,voices,chapters,chapterAt,rescueClip,rescueLength,validLength} from './hold-story.mjs'
 import {playerKey} from './rail.mjs'
-import {narrator,blink,eyelid,modelPicker} from './hold-effects.mjs'
+import {narrator,bindSpots,modelPicker} from './hold-effects.mjs'
 
 const $=id=>document.getElementById(id)
 const game=$('game'),movie=$('master'),stage=$('stage')
@@ -13,6 +13,7 @@ function read(name,fallback){
  try{return JSON.parse(localStorage.getItem(key+name))??fallback}catch{return fallback}
 }
 function save(name,value){
+ if(name==='progress'&&value)value.edition='nodes'
  try{localStorage.setItem(key+name,JSON.stringify(value))}catch{}
 }
 // Reuse only the player's private reel, never an old playback offset.
@@ -22,9 +23,23 @@ const reel=playerKey((name,fallback)=>{
 },save)
 save('reel',reel)
 let resume=read('progress',null)
-let mode,touched=false,nextTimer,drag,source
+// Keep prior reels and budgets. Map old playback offsets by story beat.
+if(resume&&!resume.edition){
+ if(resume.stage==='intro'&&resume.time){
+  const old=[0,14,19,27.5,35.375,39.75]
+  const i=old.findLastIndex(t=>t<=resume.time)
+  if(i>=0&&i<old.length-1){
+   const start=chapters[i].start,end=i===4?hold.fall:chapters[i+1].start
+   resume.time=start+(end-start)*(resume.time-old[i])/(old[i+1]-old[i])
+  }
+ }
+ if(resume.stage==='final')resume.start=hold.join
+}
+let mode,touched=false,nextTimer,source
 function enter(value){
  mode=game.dataset.mode=value
+ setSpots(value==='held')
+ if(value==='held')fitRail()
  $('marks').hidden=$('pauseMenu').hidden=value!=='held'
  $('resume').hidden=value==='held'&&!touched
  $('skipHold').hidden=value!=='held'||touched
@@ -33,28 +48,27 @@ function enter(value){
  $('skipBroken').hidden=$('retry').hidden=$('notice').hidden=true
  clearTimeout(nextTimer)
 }
+// Never let the invisible scroll area of an expanded rail cover the lamp.
+function fitRail(){
+ const compact=game.clientWidth<1100||game.clientHeight<510
+ fold(!compact&&read('rail',true))
+}
 function layout(){
  const {width,height}=stageSize(game.clientWidth,game.clientHeight)
  stage.style.width=width+'px'
  stage.style.height=height+'px'
+ if(mode==='held')fitRail()
 }
 layout()
 new ResizeObserver(layout).observe(game)
-for(const [id,[x,y]] of Object.entries(hold.points)){
- const b=$(id)
- b.style.left=x/19.2+'%'
- b.style.top=y/10.8+'%'
- b.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,moved:false}}
- b.onpointermove=e=>{
-  if(drag&&e.buttons&&Math.hypot(drag.x-e.clientX,drag.y-e.clientY)>6)drag.moved=true
- }
- b.onclick=e=>{
-  if(mode!=='held'||(e.detail&&drag?.moved))return
+const setSpots=bindSpots({marks:$('marks'),points:hold.points,stop:()=>clearTimeout(nextTimer),resume:schedule,
+ open:id=>{
+  if(mode!=='held')return
   talk.close()
   enter('touch')
-  playTake(hold.takes[id])
+  playTake(hold.takes[id]+'?v=1215')
  }
-}
+})
 stage.ondragstart=e=>e.preventDefault()
 for(const video of [movie,take,standby]){
  video.addEventListener('pause',()=>video.classList.toggle('still',!video.ended))
@@ -177,17 +191,8 @@ function playMovie(){
   if(e.name!=='AbortError')retry('继续放映',()=>{if(movie.error)movie.load();playMovie()})
  })
 }
-// A hotspot loops to 849. A story clip, including a legacy loop, exits
-// through the next chapter. Keep the outgoing image until its successor plays.
-const closedAt=41.12
+// The only eyelid transition is already in the new master at hold.join.
 let queue=[],prepareTimer
-function closeOnTake(){
- // Only the last legacy take closes before the cut to the master.
- return queue.length===1&&queue[0].joinTime===hold.time
-}
-function joinPoint(){
- return queue.at(-1)?.joinTime===hold.time?closedAt:hold.join
-}
 function markClip(){
  for(const item of $('clips').children){
   if(mode==='branch'&&item.dataset.asset===source)item.setAttribute('aria-current','true')
@@ -216,7 +221,7 @@ for(const video of [take,standby]){
   prepareTimer=setTimeout(()=>{
    standby.classList.remove('playing')
    if(queue[1])standby.src=queue[1].asset
-   if(movie.currentTime!==joinPoint())movie.currentTime=joinPoint()
+   if(movie.currentTime!==hold.join)movie.currentTime=hold.join
   },220)
  }
  video.onended=()=>{
@@ -227,10 +232,7 @@ for(const video of [take,standby]){
    freeze()
   }else if(mode==='branch'){
    clearTimeout(prepareTimer)
-   if(queue.length===1){
-    if(closeOnTake())eyelid($('lids'),0)
-    return showFinal(joinPoint())
-   }
+   if(queue.length===1)return showFinal(hold.join)
    queue.shift()
    const previous=take
    take=standby
@@ -248,16 +250,19 @@ function showFinal(start){
  standby.classList.remove('playing')
  take.pause()
  panel.close()
- enter('blink')
+ enter('final')
  markClip()
  save('progress',{stage:'final',round,start})
- const play=()=>{
-  blink({movie,take,game,lids:$('lids')},()=>enter('final'))
-  playMovie()
+ // Keep the last decoded frame on top until the master can actually play.
+ if(take.classList.contains('playing')){
+  const outgoing=take
+  movie.onplaying=()=>{
+   movie.onplaying=null
+   outgoing.classList.remove('playing')
+  }
  }
- if(movie.currentTime!==start)movie.currentTime=start
- if(movie.seeking)movie.addEventListener('seeked',play,{once:true})
- else play()
+ if(Math.abs(movie.currentTime-start)>.001)movie.currentTime=start
+ playMovie()
 }
 $('finish').onclick=()=>showFinal(hold.fall)
 $('skipBroken').onclick=()=>showFinal(hold.join)
@@ -313,7 +318,7 @@ function stopPlayback(){
  clearTimeout(prepareTimer)
  standby.classList.remove('playing')
  queue=[]
- $('lids').hidden=true
+ movie.onplaying=null
  source=null
  markClip()
  take.classList.remove('playing')
@@ -408,7 +413,7 @@ $('prompt').onkeydown=e=>{
 }
 function schedule(){
  clearTimeout(nextTimer)
- if(!touched||mode!=='held')return
+ if(!touched||mode!=='held'||!$('prompt').hidden)return
  nextTimer=setTimeout(()=>{
   if(document.hidden){schedule();return}
   continueFilm()
@@ -430,9 +435,6 @@ function freeze(){
 }
 function clock(){
  syncChapter()
- if(mode==='branch'&&closeOnTake()&&take.classList.contains('playing')&&take.duration-take.currentTime<=.41){
-  eyelid($('lids'),eyeOpen(41.05-(take.duration-take.currentTime)))
- }
  if(mode==='film'){
   const stop=checkpoint(movie.currentTime,touched)
   if(stop==='held')freeze()
@@ -442,7 +444,7 @@ function clock(){
 }
 movie.onended=()=>{
  if(mode==='film')return touched?rescue():freeze()
- if(mode==='final'||mode==='blink'){
+ if(mode==='final'){
   enter('end')
   syncChapter()
   save('progress',null)
@@ -540,7 +542,7 @@ function edit(message=''){
  idea.readOnly=false
  seconds.disabled=false
  $('skipHint').textContent='点击表单外任意位置即可跳过，继续主线'
- $('heading').textContent='谁来接住他？'
+ $('heading').textContent='用什么接住他？'
  $('generate').hidden=$('cost').hidden=false
  $('check').hidden=$('edit').hidden=$('confirm').hidden=true
  $('saved').hidden=false
@@ -599,7 +601,7 @@ function handle(job){
  if(mode!=='waiting')return
  if(!job||job.run!==progress.run||job.film!=='hold'){
   queryOnly('尚未查到回执，请稍后查询，不会再次扣费。')
- }else if(job.status==='ready'&&job.asset&&job.joinTime===hold.join&&job.frame?.time===hold.fall){
+ }else if(job.status==='ready'&&job.asset&&rescueClip(job)){
   playBranch(job)
  }else if(job.status==='pending'){
   pollTimer=setTimeout(lookup,3500)
@@ -670,8 +672,8 @@ function renderShelf(jobs,report=false){
  let pending=false,failed=false
  for(const job of jobs){
   if(job.film!=='hold'||job.frame?.src!==hold.src)continue
-  const old=job.frame.time===hold.time&&job.joinTime===hold.time
-  if(!old&&!(job.run&&job.frame.time===hold.fall&&job.joinTime===hold.join))continue
+  const old=job.frame.time===35.375&&job.joinTime===35.375
+  if(!old&&!rescueClip(job))continue
   if(!old&&job.status==='failed'){
    failed=true
    // Old clients reset the run id on failure, but retained the submitted draft.
@@ -731,7 +733,7 @@ movie.addEventListener('timeupdate',()=>{
 })
 function init(){
  if(Number.isFinite(resume?.time)&&resume.time>0&&resume.time<hold.duration&&
-    ((resume.stage==='intro'&&resume.time<hold.fall)||(resume.stage==='final'&&resume.time>=hold.join))){
+    ((resume.stage==='intro'&&resume.time<hold.fall)||(resume.stage==='final'&&resume.time>=hold.fall))){
   loadShelf()
   touched=!!resume.touched
   movie.currentTime=resume.time
@@ -740,7 +742,7 @@ function init(){
  }
  else if(resume?.stage==='final'){
   loadShelf()
-  showFinal([hold.join,closedAt].includes(resume.start)?resume.start:hold.fall)
+  showFinal(resume.start===hold.join?hold.join:hold.fall)
  }
  else if(resume?.stage==='rescue'||resume?.stage==='pending')rescue(resume)
  else{

@@ -47,7 +47,7 @@ try:
   def receipt():
    return dict(id='8'*32,run=renders[0]['run'],status='ready' if ready else 'failed' if failed else 'pending',
     asset='media/touch1.mp4' if ready else None,film='hold',kind='video',title='云海失重 · 白鲸赴援',
-    frame=renders[0]['frame'],joinTime=40.25,to='rescue',**{'from':'fall'})
+    frame=renders[0]['frame'],joinTime=2489/24,to='rescue',**{'from':'fall'})
   def render(r):
    renders.append(r.request.post_data_json)
    r.fulfill(status=202,json=receipt())
@@ -63,7 +63,7 @@ try:
      job['asset']=asset
    history.append(dict(history[1],asset=None,status='failed',title='失败'))
   if '--balance' not in sys.argv:page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else []),'balance':{'story':20,'video':6}}))
-  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams','--music']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
+  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams','--music','--nodes']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   if '--download' in sys.argv:
    import hashlib
@@ -177,7 +177,7 @@ try:
    assert page.inner_text('#startGame').strip()=='开始游戏'
    assert page.locator('#controls button:visible').count()==2
    page.wait_for_timeout(1400)
-   assert check("master.currentTime===0 && master.paused && lids.hidden")
+   assert check("master.currentTime===0 && master.paused && !document.querySelector(`#lids`)")
    page.screenshot(path=out/(prefix+'title.png'))
    for w,h in [(390,844),(844,390)]:
     page.set_viewport_size(dict(width=w,height=h))
@@ -198,9 +198,9 @@ try:
    page.focus('#startGame')
    page.keyboard.press('Enter')
    wait("game.dataset.mode==='film' && !master.paused && master.currentTime>.5")
-   assert check('!master.muted && lids.hidden')
+   assert check('!master.muted && !document.querySelector(`#lids`)')
    click('[data-chapter=storm]')
-   wait("master.currentTime>19.5 && !master.seeking")
+   wait("master.currentTime>82.5 && !master.seeking")
    page.keyboard.press('Space')
    saved=check('master.currentTime')
    page.reload(wait_until='domcontentloaded')
@@ -210,12 +210,12 @@ try:
    page.wait_for_timeout(1150)
    shot('title-resume')
    click('#startGame')
-   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>19")
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>82")
    assert abs(check('master.currentTime')-saved)<.65
    page.reload(wait_until='domcontentloaded')
    click('#fromStart')
    wait("game.dataset.mode==='film' && !master.paused && master.currentTime>.3")
-   assert check('master.currentTime<2 && lids.hidden') and not errors and not renders,errors
+   assert check('master.currentTime<2 && !document.querySelector(`#lids`)') and not errors and not renders,errors
    print('PASS Chrome title, portrait + landscape, sound, fullscreen, keyboard, continue at',round(saved,2),'and new game')
    sys.exit(0)
   click('#startGame')
@@ -224,11 +224,64 @@ try:
   assert page.locator('#controls button:visible').count()==2
   assert page.is_visible('#rail'), 'restore the chapter and branch rail'
   assert page.locator('#rail [data-chapter]').all_text_contents()==['神殿盗灯','飞象追风','南迪踏云','断桥凝时','云海失重','金翼归城']
+  def gesture(name):
+   box=page.locator('#'+name).bounding_box()
+   x,y=box['x']+box['width']/2,box['y']+box['height']/2
+   page.mouse.move(x,y)
+   page.mouse.down()
+   if name=='lamp':page.wait_for_timeout(810)
+   if name=='eyes':page.mouse.move(x-48,y+12,steps=8)
+   page.mouse.up()
+  if '--nodes' in sys.argv:
+   check("master.currentTime=100.15")
+   wait("game.dataset.mode==='held' && master.paused && !master.seeking")
+   assert check('master.currentTime===100.75 && !document.getElementById("lids")')
+   wait('document.querySelectorAll(".spot video").length===3 && [...document.querySelectorAll(".spot video")].every(v=>v.readyState>=2)')
+   shot('nodes')
+   for w,h in [(390,844),(812,375),(1440,810)]:
+    page.set_viewport_size(dict(width=w,height=h))
+    page.wait_for_timeout(300)
+    hits=check("""[...marks.querySelectorAll('button')].map(b=>{
+     const r=b.getBoundingClientRect()
+     const target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return target.closest('button')?.id||target.id
+    })""")
+    assert hits==['lamp','hand','eyes'],(w,h,hits)
+    if w==390:shot('nodes-portrait')
+   for name in ('lamp','eyes'):
+    click('#'+name)
+    assert check("game.dataset.mode==='held'")
+   click('#lamp',delay=100)
+   assert check("game.dataset.mode==='held'")
+   box=page.locator('#hand').bounding_box()
+   page.mouse.move(box['x']+20,box['y']+20)
+   page.mouse.down()
+   page.mouse.move(box['x']+50,box['y']+20,steps=5)
+   page.mouse.up()
+   assert check("game.dataset.mode==='held'")
+   for name,i,duration in [('lamp',2,12),('hand',1,10),('eyes',3,10)]:
+    gesture(name)
+    wait("game.dataset.mode==='touch' && take.currentTime>.4 && !take.paused")
+    assert check("take.currentSrc.includes('touch%d.mp4') && Math.abs(take.duration-%d)<.12"%(i,duration))
+    shot('nodes-'+name)
+    check("take.currentTime=take.duration-.25")
+    wait("game.dataset.mode==='held' && !master.seeking")
+    assert check('master.currentTime===100.75 && master.paused')
+   click('#resume')
+   wait("game.dataset.mode==='rescue' && !master.seeking")
+   assert check('master.currentTime===103 && master.paused')
+   shot('nodes-form')
+   page.mouse.click(71,372)
+   wait("game.dataset.mode==='final' && master.currentTime>104.6")
+   shot('nodes-flight')
+   wait("game.dataset.mode==='end' && master.ended")
+   assert not errors and not renders,errors
+   print('PASS Chrome: new nodes, wrong gestures rejected, all takes, same frame, rescue, original ending')
+   sys.exit(0)
   if '--skip-hold' in sys.argv:
    assert not page.is_visible('#skipHold')
-   check('master.currentTime=34.8')
+   check('master.currentTime=100.15')
    wait("game.dataset.mode==='held' && !master.seeking && master.readyState>=2")
-   assert check("master.paused && master.currentTime===35.375")
+   assert check("master.paused && master.currentTime===100.75")
    assert page.is_visible('#skipHold'), 'Skipping must be possible before playing any memory'
    assert page.inner_text('#skipHold').strip()=='跳过凝时'
    assert page.locator('#skipHold svg').count()==1 and page.locator('.spot:visible').count()==3
@@ -243,10 +296,10 @@ try:
    assert page.input_value('#act')=='A B' and check('master.paused')
    page.keyboard.press('Escape')
    click('#skipHold')
-   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>35.4")
-   assert check("master.currentTime<36.8 && marks.hidden && take.paused && pauseMenu.hidden")
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>100.78")
+   assert check("master.currentTime<102.1 && marks.hidden && take.paused && pauseMenu.hidden")
    saved=check("JSON.parse(localStorage.getItem('cloudhold.v2.progress'))")
-   assert saved['stage']=='intro' and saved['touched'] and 35.375<=saved['time']<36.8
+   assert saved['stage']=='intro' and saved['touched'] and 100.75<=saved['time']<102.1
    page.reload(wait_until='domcontentloaded')
    click('#startGame')
    # A seek reports the saved time before its first frame has been decoded.
@@ -259,12 +312,12 @@ try:
    wait("game.dataset.mode==='held' && !master.seeking")
    assert page.is_visible('#skipHold')
    page.keyboard.press('Space')
-   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>35.4")
-   assert check('master.currentTime<36.8 && take.paused')
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>100.78")
+   assert check('master.currentTime<102.1 && take.paused')
    wait("game.dataset.mode==='rescue' && !master.seeking")
-   assert check("master.paused && master.currentTime===39.75") and page.is_visible('#idea')
+   assert check("master.paused && master.currentTime===103") and page.is_visible('#idea')
    assert not renders and not errors,errors
-   print('PASS Chrome: optional hold, click / Space, typing, resume, revisit, rescue at 39.75s, no render')
+   print('PASS Chrome: optional hold, click / Space, typing, resume, revisit, rescue at 103s, no render')
    sys.exit(0)
   if '--slider' in sys.argv:
    click('[data-chapter=fall]')
@@ -329,21 +382,15 @@ try:
    click('[data-chapter=fall]')
    wait("game.dataset.mode==='held' && !master.seeking")
    check("""()=>{
-    window.clearTrace=()=>window.trace={modes:[],starts:[],cuts:[],finished:[],closed:0,blinks:[],shut:false}
+    window.clearTrace=()=>window.trace={modes:[],starts:[],cuts:[],finished:[]}
     clearTrace()
     new MutationObserver(()=>trace.modes.push(game.dataset.mode)).observe(game,{attributes:true,attributeFilter:['data-mode']})
     // 'playing' fires again after buffering. Count real starts and verify
     // that each clip also reaches its own end, in the requested order.
     master.addEventListener('play',()=>trace.starts.push(master.currentTime))
-    game.addEventListener('play',e=>{if(e.target!==master)trace.cuts.push(e.target.src.split('/').pop())},true)
-    game.addEventListener('ended',e=>{if(e.target!==master)trace.finished.push(e.target.currentSrc.split('/').pop())},true)
-    function observe(){
-     if(!lids.hidden && !trace.shut)trace.blinks.push(trace.cuts.length)
-     trace.shut=!lids.hidden
-     if(trace.shut && getComputedStyle(lids).backgroundColor==='rgb(0, 0, 0)')trace.closed++
-     requestAnimationFrame(observe)
-    }
-    observe()
+    game.addEventListener('play',e=>{if(e.target.id==='take')trace.cuts.push(e.target.src.split('/').pop())},true)
+    game.addEventListener('ended',e=>{if(e.target.id==='take')trace.finished.push(e.target.currentSrc.split('/').pop())},true)
+    if(document.getElementById('lids'))throw Error('unexpected simulated blink')
    }""")
    for selector,expected in [('#chain',history[:2]),('#clips button:has-text("云中回声")',history[:1]),('#clips button:has-text("白鲸赴援")',history[1:2])]:
     check("clearTrace()")
@@ -351,13 +398,12 @@ try:
     assert check("game.dataset.mode==='branch'"),check("game.dataset.mode")
     wait("game.dataset.mode==='end' && master.ended",60000)
     data=check('trace')
-    assert data['modes']==['branch','blink','final','end'],data['modes']
-    assert data['closed'] and len(data['starts'])==1 and data['starts'][0]>=40.25,data['starts']
+    assert data['modes']==['branch','final','end'],data['modes']
+    assert len(data['starts'])==1 and abs(data['starts'][0]-2489/24)<.08,data['starts']
     names=[j['asset'].split('/')[-1] for j in expected]
     for key in ('cuts','finished'):
-     assert data[key]==names,(key,[names.index(c) if c in names else '?' for c in data[key]],data['blinks'])
-    assert data['blinks']==[len(expected)],('blink after clips',data['blinks'])
-    print('PASS Chrome / clips:',len(expected),'master:',round(data['starts'][0],3),'blink only after clip:',data['blinks'],flush=True)
+     assert data[key]==names,(key,[names.index(c) if c in names else '?' for c in data[key]])
+    print('PASS Chrome / clips:',len(expected),'master:',round(data['starts'][0],3),'original film',flush=True)
    assert not renders and not errors,errors
    sys.exit(0)
   if '--rail' in sys.argv:
@@ -370,12 +416,12 @@ try:
    assert page.get_attribute('#fold','aria-expanded')=='false'
    click('#fold')
    click('[data-chapter=storm]')
-   wait("master.currentTime>=19 && master.currentTime<27 && !master.paused")
+   wait("master.currentTime>=82 && master.currentTime<90 && !master.paused")
    assert page.get_attribute('[data-chapter=storm]','aria-current')=='step'
    assert page.is_disabled('[data-chapter=rescue]')
    click('[data-chapter=fall]')
    wait("game.dataset.mode==='held' && !master.seeking")
-   assert check('master.currentTime===35.375 && master.paused')
+   assert check('master.currentTime===100.75 && master.paused')
    assert page.inner_text('#progress')=='5 / 6'
    page.wait_for_selector('#branches button:has-text("云中回声")')
    page.wait_for_timeout(480)
@@ -398,11 +444,11 @@ try:
    wait("game.dataset.mode==='branch' && !take.paused && take.currentTime>.35")
    assert check("master.paused && !document.querySelector('#pauseMenu').offsetWidth")
    wait("game.dataset.mode==='end' && master.ended")
-   assert page.inner_text('#progress')=='6 / 6' and check("game.dataset.blacked==='true'")
+   assert page.inner_text('#progress')=='6 / 6' and check("!document.getElementById('lids')")
    click('[data-chapter=bridge]')
-   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>=27.5 && master.currentTime<31")
+   wait("game.dataset.mode==='film' && !master.paused && master.currentTime>=91 && master.currentTime<97")
    assert not page.is_visible('#ending') and not renders and not errors,errors
-   print('PASS Chrome: chapter rail, fold/reload, seek, draft, branch, blink, end, revisit; no new submission')
+   print('PASS Chrome: chapter rail, fold/reload, seek, draft, branch, native cut, end, revisit; no new submission')
    sys.exit(0)
   def choose(value):
    click('#model')
@@ -410,7 +456,7 @@ try:
    assert not page.is_visible('#modelList') and check("document.querySelector('#model').value")==value
   if '--recovery' in sys.argv:
    run='d'*32
-   renders.append(dict(run=run,frame=dict(src='media/cloudhold.mp4',time=39.75)))
+   renders.append(dict(run=run,frame=dict(src='media/cloudhold.mp4',time=103)))
    def recover(stage='pending',token=run):
     # Stop the outgoing movie before seeding an unrelated legacy save.
     if check("game.dataset.mode==='film'"):click('[data-chapter=fall]')
@@ -422,7 +468,7 @@ try:
    def finish():
     click('#finish')
     wait("game.dataset.mode==='end' && master.ended")
-    assert check("game.dataset.blacked==='true'") and page.is_visible('#restart')
+    assert check("!document.getElementById('lids')") and page.is_visible('#restart')
     assert len(renders)==1 and not errors,errors
    failed=True
    recover()
@@ -508,16 +554,16 @@ try:
   assert check('master.muted && !master.paused')
   click('#sound')
   assert check('!master.muted && !master.paused')
-  if '--full' not in sys.argv:check('master.currentTime=34.6')
-  wait("game.dataset.mode==='held' && !master.seeking",90000)
-  assert check("master.paused && master.currentTime===35.375")
+  if '--full' not in sys.argv:check('master.currentTime=100.05')
+  wait("game.dataset.mode==='held' && !master.seeking",145000)
+  assert check("master.paused && master.currentTime===100.75")
   assert page.locator('.spot:visible').count()==3
   assert page.is_visible('#snap') and not page.is_visible('#resume')
   if '--pause' in sys.argv:
    click('#hand')
    wait("game.dataset.mode==='touch' && take.currentTime>.55")
    page.mouse.click(720,405)
-   assert check("take.paused && master.paused && master.currentTime===35.375")
+   assert check("take.paused && master.paused && master.currentTime===100.75")
    frame_size(1280,720)
    page.mouse.click(720,405)
    wait('!take.paused')
@@ -532,7 +578,7 @@ try:
    page.mouse.move(x+18,y+6,steps=4)
    page.mouse.up()
    assert page.locator('#stage').bounding_box()==bounds
-   assert check("game.dataset.mode==='held' && master.currentTime===35.375")
+   assert check("game.dataset.mode==='held' && master.currentTime===100.75")
   click('#talk')
   assert check("document.querySelector('#model').value")=='gpt-5.4-mini'
   assert '20' in page.inner_text('#remaining')
@@ -568,14 +614,14 @@ try:
    assert check('!master.muted && titleMusic.paused')
   if page.is_visible('#closeTalk'):click('#closeTalk')
   for name,i in [('hand',1),('lamp',2),('eyes',3)]:
-   click('#'+name)
+   gesture(name)
    wait("game.dataset.mode==='touch' && !take.paused && take.currentTime>.45")
-   assert check("take.currentSrc.endsWith('touch%d.mp4') && !take.muted"%i)
-   assert check("Math.abs(take.duration-%d)<.1"%[10,12,15][i-1])
+   assert check("take.currentSrc.includes('touch%d.mp4') && !take.muted"%i)
+   assert check("Math.abs(take.duration-%d)<.1"%[10,12,10][i-1])
    wait("take.currentTime>2")
    shot(name)
    wait("game.dataset.mode==='held'")
-   assert check("master.paused && master.currentTime===35.375")
+   assert check("master.paused && master.currentTime===100.75")
   click('#branches button:has-text("云中回声")')
   wait("game.dataset.mode==='branch' && take.currentTime>1")
   wait("game.dataset.mode==='end' && master.ended")
@@ -586,7 +632,7 @@ try:
   wait("game.dataset.mode==='held'")
   click('#resume')
   wait("game.dataset.mode==='rescue' && !master.seeking")
-  assert check("master.paused && master.currentTime===39.75")
+  assert check("master.paused && master.currentTime===103")
   page.keyboard.press('Escape')
   assert page.is_visible('#studio') and not renders and not page.is_visible('#finish')
   assert 'Seedance 2.5' in page.inner_text('#studio')
@@ -606,7 +652,7 @@ try:
   assert not renders
   click('#confirm')
   wait("game.dataset.mode==='waiting'")
-  assert len(renders)==1 and renders[0]['frame']['time']==39.75 and renders[0]['confirm']
+  assert len(renders)==1 and renders[0]['frame']['time']==103 and renders[0]['confirm']
   page.reload(wait_until='domcontentloaded')
   click('#startGame')
   wait("game.dataset.mode==='waiting'")
@@ -619,27 +665,27 @@ try:
   page.mouse.click(720,405)
   assert check('take.paused && master.paused') and page.is_visible('#resume')
   click('#resume')
-  wait("game.dataset.mode==='blink'")
-  wait("master.currentTime>40.56")
-  shot('blink')
+  wait("game.dataset.mode==='final'")
+  wait("master.currentTime>104.05")
+  shot('native-cut')
   wait("game.dataset.mode==='end'")
   assert len(renders)==1 and not errors,(len(renders),errors)
-  assert check("game.dataset.blacked==='true' && master.ended")
+  assert check("!document.getElementById('lids') && master.ended")
   shot('end')
   check("localStorage.setItem('cloudhold.v2.progress',JSON.stringify({stage:'rescue',run:'e'.repeat(32)}))")
   page.reload(wait_until='domcontentloaded')
   click('#startGame')
   click('#saved button')
   wait("game.dataset.mode==='branch' && !take.paused")
-  wait("game.dataset.mode==='final' && !master.paused && master.currentTime>41.8")
-  wait("master.currentTime>43.94")
+  wait("game.dataset.mode==='final' && !master.paused && master.currentTime>104.6")
+  wait("master.currentTime>107.3")
   page.keyboard.press('Space')
   assert check("master.paused && master.videoWidth===1920 && master.videoHeight===1080")
   shot('smile')
   page.keyboard.press('Space')
   wait("game.dataset.mode==='end'")
   assert len(renders)==1 and not errors
-  print('PASS Chrome / three real interactions / narrator / gate / simulated generation & reload / blink / ending',flush=True)
+  print('PASS Chrome / three real interactions / narrator / gate / simulated generation & reload / original cut / ending',flush=True)
 finally:
  for proc in [chrome,server]:
   if proc:
