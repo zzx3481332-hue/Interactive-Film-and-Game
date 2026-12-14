@@ -1,4 +1,4 @@
-"""Real Google Chrome via CDP. Never creates paid video. Supply a private URL and FILM_ACCESS_FILE for remote."""
+"""Real Google Chrome via CDP. Use --public to forbid login on a public release."""
 from pathlib import Path
 import subprocess, sys, os, tempfile, shutil, time, json
 from playwright.sync_api import sync_playwright
@@ -62,21 +62,28 @@ try:
     for job,asset in zip(history,sys.stdin.readline().strip().split(','),strict=True):
      job['asset']=asset
    history.append(dict(history[1],asset=None,status='failed',title='失败'))
-  if '--balance' not in sys.argv:page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else []),'balance':{'story':20,'video':6}}))
+  live_shelf='--public' in sys.argv and '--nodes' in sys.argv
+  if '--balance' not in sys.argv and not live_shelf:
+   page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else []),'balance':{'story':20,'video':6}}))
   if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams','--music','--nodes']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   if '--download' in sys.argv:
    import hashlib
-   page.goto(base+'download',wait_until='domcontentloaded')
-   assert page.is_visible('#code')
-   page.fill('#code',Path(os.getenv('FILM_ACCESS_FILE','D:/CodexWork/Boundary-Film/runtime/access.txt')).read_text().strip())
-   with page.expect_download() as result:page.click('#unlock')
+   if '--public' in sys.argv:
+    assert not page.context.cookies(base)
+    with page.expect_download() as result:
+     page.evaluate('url=>location.assign(url)',base+'download')
+   else:
+    page.goto(base+'download',wait_until='domcontentloaded')
+    assert page.is_visible('#code')
+    page.fill('#code',Path(os.getenv('FILM_ACCESS_FILE','D:/CodexWork/Boundary-Film/runtime/access.txt')).read_text().strip())
+    with page.expect_download() as result:page.click('#unlock')
    download=result.value
    assert download.suggested_filename=='CloudSanctuary-Setup.exe'
    def digest(file):
     with open(file,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
    assert digest(download.path())==digest(out/download.suggested_filename)
-   print('PASS Chrome: gated download, SHA-256 matches local installer')
+   print('PASS Chrome:', 'public' if '--public' in sys.argv else 'gated','download, SHA-256 matches local installer')
    download.delete()
    sys.exit(0)
   if '--installed' in sys.argv:
@@ -88,8 +95,12 @@ try:
     (window.frameCalls??=[]).push(data)
     chrome.webview.dispatchEvent(new MessageEvent('message',{data}))
    }""")
+  if '--public' in sys.argv:assert not page.context.cookies(base)
   page.goto(base,wait_until='domcontentloaded')
-  if remote and page.locator('#code').count():
+  if '--public' in sys.argv:
+   assert not page.locator('#code').count(),'trial code still required'
+   assert not any(c['name']=='boundary_session' for c in page.context.cookies(base))
+  elif remote and page.locator('#code').count():
    page.fill('#code',Path(os.getenv('FILM_ACCESS_FILE','D:/CodexWork/Boundary-Film/runtime/access.txt')).read_text().strip())
    page.click('#unlock')
    page.wait_for_selector('#code',state='detached')
@@ -273,7 +284,13 @@ try:
    page.mouse.click(71,372)
    wait("game.dataset.mode==='final' && master.currentTime>104.6")
    shot('nodes-flight')
-   wait("game.dataset.mode==='end' && master.ended")
+   # onended enters the end screen before the last reel request finishes.
+   with page.expect_response('**/api/branches') as shelf:
+    wait("game.dataset.mode==='end' && master.ended")
+   assert shelf.value.status==200 and isinstance(shelf.value.json()['branches'],list)
+   if live_shelf:
+    assert shelf.value.json()=={'branches':[]}
+    print('PASS Chrome: fresh profile, no login, live empty reel')
    assert not errors and not renders,errors
    print('PASS Chrome: new nodes, wrong gestures rejected, all takes, same frame, rescue, original ending')
    sys.exit(0)

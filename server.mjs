@@ -2,7 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {createHash,timingSafeEqual} from 'node:crypto'
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
 import {cueAt,holdAt,titleFor} from './dist/cloud-story.mjs'
 import {at,route as lotusRoute,branchTitle,rescueWindow} from './dist/six-story.mjs'
 import {routeFor} from './dist/threads.mjs'
@@ -45,8 +45,20 @@ function stateOf(s){
  out.history=s.history.slice(-5).map(x=>({action:clean(x?.action,240),line:clean(x?.line,115)}))
  return out
 }
-export function createService({access=process.env.ACCESS,secure=!!access}={}){
+// Public release of the current film only. Other projects use the same gate.
+const holdFiles=new Set(['hold.mjs','hold-effects.mjs','hold-story.mjs','hold.css','world.mjs','fx.mjs','rail.mjs','lucide.min.js',
+ 'media/city-logo.png','media/city-icon.png','media/cloudview.jpg','media/title-theme.mp3','media/reel.svg',
+ 'media/press.webm','media/tap.webm','media/drag.webm',hold.src,...Object.values(hold.takes)])
+export function createService({access=process.env.ACCESS,secure=!!access,publicHold=process.env.FILM_PUBLIC_HOLD==='1'}={}){
  const token=hash('film:'+access).toString('hex'),counts=new Map()
+ // Give a guest playback URLs only for their own reel, not general access to art/.
+ // Reopening the shelf after a restart issues fresh URLs.
+ const playbackKey=randomBytes(32)
+ const signature=asset=>createHmac('sha256',playbackKey).update(asset).digest('hex')
+ function playable(job){
+  if(job.status!=='ready'||job.asset!=='art/'+job.id+'.mp4')return job
+  return {...job,asset:job.asset+'?play='+signature(job.asset)}
+ }
  let inFlight=0
  function allow(kind,n,ms){
   let c=counts.get(kind)
@@ -77,12 +89,17 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
      return json(200,{ok:true})
     }
     const pass=desktopPass(req.headers.authorization)
-    if(!ok&&!pass)return json(401,{})
+    const guest=publicHold&&!ok&&req.headers.authorization===undefined
+    if(!ok&&!pass&&!guest)return json(401,{})
     let reel=typeof body.reel==='string'&&/^[a-f0-9]{32}$/.test(body.reel)?body.reel:null
     if(pass&&reel)reel=pass.scope(reel)
-    if(p==='api/branches')return reel?json(200,{branches:branches(reel),balance:pass?.balance}):json(400,{})
+    if(p==='api/branches'){
+     if(!reel)return json(400,{})
+     const list=branches(reel)
+     return json(200,{branches:guest?list.filter(j=>j.film==='hold').map(playable):list,balance:pass?.balance})
+    }
     let s=stateOf(body.state)
-    if(pass&&s?.film!=='hold')return json(403,{})
+    if((pass||guest)&&s?.film!=='hold')return json(403,{})
     if(!s)return json(400,{})
     if(p==='api/story'){
      let text=clean(body.text,260)
@@ -108,7 +125,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       if(!reel||kind!=='video'||(!legacy&&s.time!==hold.fall)||body.frame?.src!==hold.src||body.frame.time!==s.time||
        body.continueFrom!==undefined||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run))return json(400,{})
       const existing=branches(reel).find(j=>j.film==='hold'&&j.run===body.run)
-      if(existing)return json(202,existing)
+      if(existing)return json(202,guest?playable(existing):existing)
      }else if(body.frame?.src===hold.src)return json(400,{})
      if(body.rescue!==undefined&&(body.rescue!==true||kind!=='video'||s.film!=='lotus'||s.time!==rescueWindow.start))return json(400,{})
      if(!['image','video'].includes(kind)||body.confirm!==true||!clean(body.prompt,500))return json(400,{})
@@ -142,7 +159,7 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
       const entry={...job,...route,film:s.film||'boundary',label,turn:s.turn,at:Date.now(),frame:body.frame?{src:body.frame.src,time:body.frame.time}:null}
       if(s.film)entry.title=(six||s.film==='hold'?branchTitle:titleFor)(route.from,label)
       if(reel)archive(reel,entry)
-      return json(202,entry)
+      return json(202,guest?playable(entry):entry)
      }
      const prompt='Widescreen live-action magical realism, cinematic lighting, no UI, lettering or watermark. '+clean(body.prompt,500)
      return json(202,begin(kind,prompt,null))
@@ -150,18 +167,25 @@ export function createService({access=process.env.ACCESS,secure=!!access}={}){
     return json(404,{})
    }
    if(!['HEAD','GET'].includes(req.method))return json(405,{})
-   if(p==='download'&&access){
-    if(!ok)return sendFile(req,res,'dist/gate.html')
+   const mode=url.searchParams.get('film')
+   if(publicHold&&!p&&(!mode||mode==='hold'))return sendFile(req,res,'dist/hold.html')
+   if(p==='download'&&(access||publicHold)){
+    if(!ok&&!publicHold)return sendFile(req,res,'dist/gate.html')
     res.setHeader('Content-Disposition','attachment; filename="CloudSanctuary-Setup.exe"')
     return sendFile(req,res,path.join(data,'CloudSanctuary-Setup.exe'))
    }
    if(!ok){
+    if(publicHold&&holdFiles.has(p))return sendFile(req,res,'dist/'+p)
     const asset=/^art\/([a-f0-9]{32})\.mp4$/.exec(p)
-    if(asset&&desktopPass(req.headers.authorization)?.canPlay(asset[1]))return sendFile(req,res,path.join(data,p.slice(4)))
+    if(asset){
+     const permitted=req.headers.authorization===undefined
+      ?publicHold&&timingSafeEqual(hash(url.searchParams.get('play')||''),hash(signature(p)))
+      :desktopPass(req.headers.authorization)?.canPlay(asset[1])
+     if(permitted)return sendFile(req,res,path.join(data,p.slice(4)))
+    }
     if(p===''||p==='login.js'||p==='login.css')return sendFile(req,res,'dist/'+(p||'gate.html'))
     return json(401,{})
    }
-   const mode=url.searchParams.get('film')
    if(!p&&(mode==='hold'||(!mode&&process.env.FILM_PORT==='19572'&&fs.existsSync('dist/'+hold.src))))return sendFile(req,res,'dist/hold.html')
    if(p==='api/info')return json(200,{story:!!process.env.STORY_KEY,video:!!process.env.VIDEO_KEY,sampleImage:fs.existsSync(data+'/sample.png'),sampleVideo:fs.existsSync(data+'/sample.mp4')})
    if(p.startsWith('api/job/')){const j=readJob(p.slice(8));return j?json(200,visible(j)):json(404,{})}
