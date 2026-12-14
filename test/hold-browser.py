@@ -60,7 +60,8 @@ try:
      frame=dict(src='media/cloudhold.mp4',time=103),joinTime=2489/24,asset=url)
    urls=sys.stdin.readline().strip().split(',') if '--assets' in sys.argv else ['media/touch1.mp4','media/touch2.mp4']
    if '--pair' in sys.argv:
-    urls=['media/carpet.mp4','media/trunk.mp4']
+    trunk='trunk-matched' if '--matched' in sys.argv else 'trunk'
+    urls=['media/carpet.mp4','media/'+trunk+'.mp4']
     if remote:
      # Match the production byte-range contract. A synthetic 200 response
      # to a Range request makes Chromium treat the MP4 as non-seekable.
@@ -78,9 +79,10 @@ try:
     else:
      # Use the player's real HTTP streaming path and private temp data.
      urls=['art/'+str(i)*32+'.mp4' for i in [1,2]]
-     for url,name in zip(urls,['carpet','trunk']):
+     for url,name in zip(urls,['carpet',trunk]):
       shutil.copyfile(out/'release-115'/(name+'.mp4'),profile/'jobs'/Path(url).name)
    history=[current(2,'象鼻',urls[1]),current(1,'飞毯',urls[0])]
+   history[0]['before']=history[1]['id']
   if '--rail' in sys.argv or '--seams' in sys.argv:
    history.append(dict(film='hold',kind='video',run='a'*32,status='ready',title='云海失重 · 白鲸赴援',
     frame=dict(src='media/cloudhold.mp4',time=39.75),joinTime=40.25,asset='media/touch2.mp4'))
@@ -219,7 +221,10 @@ try:
     assert rect['y']+rect['height']<button['y']
    verify_logo()
    assert check('sound.getBoundingClientRect().top<60 && sound.getBoundingClientRect().right>innerWidth-110')
-   wait('document.querySelector("#vista").naturalWidth>0')
+   wait('vista.videoWidth===1920 && !vista.paused && vista.currentTime>.2')
+   assert check('vista.muted && vista.loop && vista.playsInline && Math.abs(vista.duration-15)<.01')
+   check('vista.currentTime=14.7')
+   wait('!vista.seeking && vista.currentTime<1.5 && !vista.paused')
    assert page.inner_text('#startGame').strip()=='开始游戏'
    assert page.locator('#controls button:visible').count()==2
    page.wait_for_timeout(1400)
@@ -245,6 +250,7 @@ try:
    page.keyboard.press('Enter')
    wait("game.dataset.mode==='film' && !master.paused && master.currentTime>.5")
    assert check('!master.muted && !document.querySelector(`#lids`)')
+   assert check('vista.paused && !vista.hasAttribute("src") && vista.readyState===0 && vista.networkState===0'), check('[vista.paused,vista.readyState,vista.networkState]')
    click('[data-chapter=storm]')
    wait("master.currentTime>82.5 && !master.seeking")
    page.keyboard.press('Space')
@@ -456,7 +462,8 @@ try:
    wait('cuts.length>=2',28000)
    cuts=check('cuts')
    assert [c[2] for c in cuts[:2]]==['象鼻','飞毯'],cuts
-   assert abs(cuts[1][0]-33/24)<.15 and abs(cuts[1][1]-62/24)<.16,cuts
+   assert 0<=cuts[1][0]<.12,cuts
+   if '--pair' in sys.argv: assert 4.0<=cuts[1][1]<4.1,cuts
    wait("game.dataset.mode==='end' && master.ended",40000)
    starts=check('joins')
    assert len(starts)==1 and abs(starts[0]-2489/24)<.08,starts

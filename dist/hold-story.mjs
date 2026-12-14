@@ -35,30 +35,29 @@ export function rescueClip(job){
 const currentCut=j=>rescueClip(j)&&j.kind==='video'&&j.frame.time===hold.fall
 export function precedingRescue(rows){
  const shots=rows.filter(currentCut).sort((a,b)=>b.at-a.at)
- const last=shots.find(j=>j.status!=='failed')
+ const last=shots.find(j=>!['failed','review'].includes(j.status))
  if(!last)return
  if(last.status!=='ready'||!last.id||last.asset!=='art/'+last.id+'.mp4')throw Error('busy')
  return last
 }
-// A later take is a prequel. Older stand-alone rescues have a full fall
-// and landing each; keep only the action at unmatched inner edges.
+// The receipt, not the duration, defines a cut. Never put two independent
+// landings in one reel, or skip over a missing link to an unrelated rescue.
 export function rescueSequence(rows){
- const ordered=rows.slice().sort((a,b)=>a.frame.time-b.frame.time||
-  (currentCut(a)&&currentCut(b)?b.at-a.at:a.at-b.at))
- return ordered.map((job,i)=>{
-  const next=ordered[i+1],prev=ordered[i-1]
-  const shot={...job}
-  if(!currentCut(job)||!validLength(job.duration))return shot
-  // Old four-second takes: carpet starts catching at 33; trunk releases at 62.
-  if(currentCut(prev)&&prev.before!==job.id)shot.inFrame=Math.round(job.duration*33/4)
-  if(currentCut(next)&&job.before!==next.id)shot.outFrame=Math.round(job.duration*62/4)
-  return shot
- })
+ const ready=rows.filter(j=>j.status==='ready'&&j.asset).sort((a,b)=>a.at-b.at)
+ const current=ready.filter(currentCut)
+ return [...ready.filter(j=>!currentCut(j)),...(current.length?rescueFrom(current.at(-1),current):[])]
 }
 export function rescueFrom(job,rows){
+ if(job.status!=='ready'||!job.asset)return []
  if(!currentCut(job))return [job]
- const rest=rows.filter(j=>currentCut(j)&&j.status==='ready'&&j.asset&&j.id!==job.id&&j.at<=job.at)
- return rescueSequence([job,...rest])
+ const order=[job]
+ while(job.before){
+  const next=rows.find(j=>currentCut(j)&&j.status==='ready'&&j.asset&&j.id===job.before&&j.at<job.at)
+  if(!next)break
+  order.push(next)
+  job=next
+ }
+ return order
 }
 export const chapters=[
  {key:'theft',title:'神殿盗灯',start:0,cue:'青年携莲花灯穿过神殿，冲出人群。'},

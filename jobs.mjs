@@ -5,6 +5,7 @@ import path from 'node:path'
 import {createHash} from 'node:crypto'
 import {submitVideo,lookup,makeImage,materialize,mediaStream} from './engine.mjs'
 import {pipeline} from 'node:stream/promises'
+import {pinSeam} from './rescue-seam.mjs'
 import {frameJPEG,publishTake} from './continuity.mjs'
 import {hold} from './asset-review.mjs'
 import {hold as master,turnLimit,rescueLength} from './dist/hold-story.mjs'
@@ -67,7 +68,7 @@ function withEncoder(work){
 }
 // The 1080p provider file can be 10-bit HEVC. Keep the original private and
 // atomically publish a browser-compatible copy without trimming either anchor.
-export async function prepareRescue(bytes,file){
+export async function prepareRescue(bytes,file,following){
  const source=file+'.source',temp=file+'.tmp.mp4'
  await storeRescue(Buffer.isBuffer(bytes)?[bytes]:bytes,source)
  try{
@@ -75,6 +76,11 @@ export async function prepareRescue(bytes,file){
    '-f','mov','-threads','2','-i',source,'-map','0:v:0','-map','0:a:0?','-c:a','aac','-b:a','192k','-c:v','libx264','-preset','veryfast',
    '-threads','2','-pix_fmt','yuv420p','-crf','16','-x264-params','rc-lookahead=6:sync-lookahead=0','-movflags','+faststart',temp],
    {timeout:300000,windowsHide:true}))
+  if(following){
+   const seam=await withEncoder(()=>pinSeam(temp,following)).catch(()=>({state:'review',reason:'decode'}))
+   if(seam.state==='matched')fs.renameSync(temp,file)
+   return seam
+  }
   fs.renameSync(temp,file)
  }finally{fs.rmSync(temp,{force:true})}
 }
@@ -83,7 +89,11 @@ async function finish(j,payload){
  const bytes=rescue?await mediaStream(payload.url,180000):await materialize(payload,j.kind)
  const ext=j.kind==='video'?'mp4':bytes[0]===255?'jpg':bytes[0]===82?'webp':'png'
  const name=j.id+'.'+ext
- if(rescue)await prepareRescue(bytes,path.join(data,name))
+ if(rescue){
+  const next=j.cut.following&&sourceFile({src:j.cut.following.asset,time:0})
+  j.seam=await prepareRescue(bytes,path.join(data,name),next)
+  if(j.seam?.state==='review')return save({...j,status:'review'})
+ }
  else fs.writeFileSync(path.join(data,name),bytes)
  if(j.cut?.manual)j.appearance=hold(bytes)
  else if(j.cut?.time){

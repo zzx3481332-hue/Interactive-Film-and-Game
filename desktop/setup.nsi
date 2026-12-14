@@ -49,7 +49,8 @@ Section
  SetCompress off
  File "..\dist\media\city-logo.png"
  File "..\dist\media\city-icon.png"
- File "..\dist\media\cloudview.jpg"
+ File "..\dist\media\city-v2.jpg"
+ File "..\dist\media\city-v2.mp4"
  File "..\dist\media\title-theme.mp3"
  File "..\dist\media\cloudhold.mp4"
  File "..\dist\media\touch1.mp4"
@@ -70,7 +71,7 @@ Section
  CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe" "" "$INSTDIR\city.ico" 0
  CreateShortCut "$SMPROGRAMS\云海圣城（浏览器版）.lnk" "$INSTDIR\CloudSanctuary.exe" "--browser" "$INSTDIR\city.ico" 0
  WriteRegStr HKCU "${UNINST}" "DisplayName" "${APP}"
- WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.5"
+ WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.6"
  WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\city.ico,0"
  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  done:
@@ -111,6 +112,8 @@ Section "Uninstall"
  Delete "$INSTDIR\lucide.LICENSE.txt"
  Delete "$INSTDIR\media\cloudhold.mp4"
  Delete "$INSTDIR\media\cloudview.jpg"
+ Delete "$INSTDIR\media\city-v2.jpg"
+ Delete "$INSTDIR\media\city-v2.mp4"
  Delete "$INSTDIR\media\title-theme.mp3"
  Delete "$INSTDIR\media\touch1.mp4"
  Delete "$INSTDIR\media\touch2.mp4"

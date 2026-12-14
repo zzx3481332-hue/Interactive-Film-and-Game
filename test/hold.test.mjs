@@ -52,6 +52,19 @@ test('private master preserves all 2680 story frames and has playable audio',{sk
  assert.deepEqual([v.width,v.height,v.r_frame_rate,v.nb_frames,a.codec_name],[1920,1080,'24/1','2680','aac'])
  assert.ok(existsSync('dist/media/cloudview.jpg'))
 })
+test('looping title film retains its 360 video frames, is silent and starts streaming immediately',{skip:!existsSync('dist/media/cloudhold.mp4')},async()=>{
+ const {readFileSync}=await import('node:fs')
+ const cover='dist/media/city-v2.mp4'
+ const html=readFileSync('dist/hold.html','utf8')
+ assert.match(html,/<video id="vista"[^>]*muted[^>]*loop[^>]*playsinline[^>]*media\/city-v2\.mp4/)
+ const data=readFileSync(cover)
+ assert.ok(data.indexOf('moov')>0&&data.indexOf('moov')<data.indexOf('mdat'))
+ const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',cover]))
+ assert.equal(streams.length,1)
+ const [v]=streams
+ assert.deepEqual([v.width,v.height,v.r_frame_rate,v.nb_frames],[1920,1080,'24/1','360'])
+ assert.ok(data.length<12000000)
+})
 test('three supplied clips retain their original rates, frames and audio',{skip:!existsSync('dist/media/cloudhold.mp4')},()=>{
  for(const [i,src] of Object.values(hold.takes).entries()){
   const {streams:[video,audio]}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams','dist/'+src]))

@@ -7,7 +7,7 @@ import {spawn} from 'node:child_process'
 
 const service='https://47.109.153.5/boundary/six/'
 const files=new Set(['hold.mjs','hold-effects.mjs','hold-story.mjs','hold.css','world.mjs','fx.mjs','rail.mjs','lucide.min.js',
- 'media/city-logo.png','media/city-icon.png','media/cloudview.jpg','media/title-theme.mp3','media/press.webm','media/tap.webm','media/drag.webm','media/cloudhold.mp4','media/touch1.mp4','media/touch2.mp4','media/touch3.mp4','media/reel.svg'])
+ 'media/city-logo.png','media/city-icon.png','media/city-v2.jpg','media/city-v2.mp4','media/title-theme.mp3','media/press.webm','media/tap.webm','media/drag.webm','media/cloudhold.mp4','media/touch1.mp4','media/touch2.mp4','media/touch3.mp4','media/reel.svg'])
 const type={html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webm:'video/webm',mp4:'video/mp4',mp3:'audio/mpeg'}
 const host='127.0.0.1',embedded=process.argv.includes('--embedded'),port=embedded?19588:19586
 function relay(req,res,route,key){

@@ -49,7 +49,7 @@ function stateOf(s){
 }
 // Public release of the current film only. Other projects use the same gate.
 const holdFiles=new Set(['hold.mjs','hold-effects.mjs','hold-story.mjs','hold.css','world.mjs','fx.mjs','rail.mjs','lucide.min.js',
- 'media/city-logo.png','media/city-icon.png','media/cloudview.jpg','media/title-theme.mp3','media/reel.svg',
+ 'media/city-logo.png','media/city-icon.png','media/city-v2.jpg','media/city-v2.mp4','media/title-theme.mp3','media/reel.svg',
  'media/press.webm','media/tap.webm','media/drag.webm',hold.src,...Object.values(hold.takes)])
 export function createService({access=process.env.ACCESS,secure=!!access,publicHold=process.env.FILM_PUBLIC_HOLD==='1'}={}){
  const token=hash('film:'+access).toString('hex'),counts=new Map()

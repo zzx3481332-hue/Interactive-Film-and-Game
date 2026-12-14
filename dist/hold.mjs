@@ -154,15 +154,22 @@ $('sound').onclick=()=>{
  }else playMusic()
  soundIcon()
 }
+const cover=$('vista')
+function syncCover(){
+ if(document.hidden||mode!=='title')cover.pause()
+ else if(cover.paused)cover.play().catch(()=>{}) // keep the supplied poster on autoplay denial
+}
 game.addEventListener('click',e=>{
  if(blocked&&!e.target.closest('button'))playMusic()
+ if(mode==='title'&&cover.paused)syncCover()
 })
 document.addEventListener('visibilitychange',()=>{
+ syncCover()
  if(document.hidden)pauseMusic()
  else playMusic()
 })
-addEventListener('pagehide',pauseMusic)
-addEventListener('pageshow',e=>{if(e.persisted)playMusic()})
+addEventListener('pagehide',()=>{cover.pause();pauseMusic()})
+addEventListener('pageshow',e=>{if(e.persisted){syncCover();playMusic()}})
 // In the installed player the host owns the window. The web edition uses
 // the browser fullscreen API and preserves its own exit affordance.
 const nativeWindow=installed&&window.chrome?.webview
@@ -222,19 +229,11 @@ function markClip(){
   else item.removeAttribute('aria-current')
  }
 }
-function loadTake(video,path,shot){
- video.src=path
- // Set the default playback position even before metadata is ready. URL
- // fragments alone may be ignored by cached or proxied MP4 responses.
- if(shot?.inFrame)video.currentTime=shot.inFrame/24
-}
 function playTake(path,prepared=false){
  source=path
  const active=take
  active.muted=movie.muted
- const shot=mode==='branch'?queue[0]:null
- if(!prepared||active.error)loadTake(active,path,shot)
- else if(shot?.inFrame&&active.currentTime<shot.inFrame/24)active.currentTime=shot.inFrame/24
+ if(!prepared||active.error)active.src=path
  markClip()
  active.play().catch(e=>{
   if(e.name!=='AbortError'&&active===take&&source===path&&['touch','branch'].includes(mode))retry('播放此片段',()=>playTake(path))
@@ -251,7 +250,7 @@ for(const video of [take,standby]){
   clearTimeout(prepareTimer)
   prepareTimer=setTimeout(()=>{
    standby.classList.remove('playing')
-   if(queue[1])loadTake(standby,queue[1].asset,queue[1])
+   if(queue[1])standby.src=queue[1].asset
    if(movie.currentTime!==hold.join)movie.currentTime=hold.join
   },220)
  }
@@ -472,7 +471,6 @@ function freeze(){
 function clock(){
  if(speaking&&!take.requestVideoFrameCallback)syncDialogue(take.currentTime)
  syncChapter()
- if(mode==='branch'&&queue[0]?.outFrame&&!take.paused&&!take.seeking&&take.currentTime*24>=queue[0].outFrame)advanceBranch()
  if(mode==='film'){
   const stop=checkpoint(movie.currentTime,touched)
   if(stop==='held')freeze()
@@ -648,6 +646,9 @@ function handle(job,rows){
   else lookup()
  }else if(job.status==='pending'){
   pollTimer=setTimeout(lookup,3500)
+ }else if(job.status==='review'){
+  progress=null
+  edit('这条支线的动作未接上，原片已保留待检查。可继续主线，不会自动重拍。')
  }else if(job.status==='failed'){
   progress=null
   edit('这次支线生成失败。可直接看完主线，重新生成需再次确认。')
@@ -734,7 +735,7 @@ function renderShelf(jobs,report=false){
   item.dataset.status=job.status
   item.innerHTML='<img src="media/reel.svg" alt=""><span></span>'
   item.disabled=job.status!=='ready'||!job.asset
-  const state={pending:'支线生成中',failed:'生成失败',uncertain:'待确认'}[job.status]
+  const state={pending:'支线生成中',failed:'生成失败',uncertain:'待确认',review:'衔接待检查'}[job.status]
   item.title=state?name+' · '+state:name
   item.lastChild.textContent=state||name
   item.dataset.asset=job.asset||''
@@ -750,7 +751,7 @@ function renderShelf(jobs,report=false){
   shelf.append(b)
  }
  const sequence=rescueSequence(available)
- $('chain').hidden=available.length<2
+ $('chain').hidden=sequence.length<2
  $('chain').onclick=()=>playBranch(sequence[0],sequence.slice(1))
  markClip()
  if(mode!=='waiting'&&$('clips').querySelector('[data-status=pending]'))shelfTimer=setTimeout(loadShelf,9000)
@@ -797,6 +798,9 @@ function init(){
 function startGame(fresh=false){
  if(mode!=='title')return
  mode='loading'
+ cover.pause()
+ cover.removeAttribute('src')
+ cover.load()
  blocked=false
  soundIcon()
  if(music.paused||!music.currentTime)pauseMusic()

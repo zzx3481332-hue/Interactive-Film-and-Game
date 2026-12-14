@@ -120,17 +120,24 @@ function rescueBeat(input,seconds){
   actor=item||'救援者'
   const action=limb&&item!==limb?'用'+limb+'接住':/绳|藤|链|丝带|长鞭|触手/.test(actor)?'缠住':/网|毯|布|床|伞|云|莲花/.test(actor)?'展开，兜住':'稳稳接住'
   entry='冲出「'+actor+'」，运动方向垂直于镜头，'+actor+action+'男主'
+  if(/毯|网|床/.test(actor)&&!limb)entry+='，承重下沉后回弹'
  }
  return timing+'画面正中央'+entry+'，男主右手拿着金色莲灯，手足无措十分慌张，'+actor+'将男主用力向上一抛，'
 }
 export function cloudPrompt(prompt,route){
  if(route.film==='hold'){
-  if(route.before)return '这是下一段救援的前段，尾帧必须对齐下一段的真实首帧。印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手始终拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。'+
-   '大全景，延续首帧的坠落速度，男主沉入云层。'+rescueBeat(prompt,route.duration??4)+
-   '摄影机跟随他腾空再落向云层，按尾帧中人物的位置、姿势、落向与景别结束。本镜不出现大鹏，不落上鸟背，不切断桥、不眨眼、不淡黑。\n禁止生成bgm。'
-  return '图1 男主；图2 金色莲灯；图3 巨大飞象； 图4 大鹏； 图5 云层；图6 1-1首帧，男主坠入云层的画面。\n全片统一设定\n'+
-   '印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。\n'+
-   '1-1，大全景，男主向下坠入云层图6 ，短暂消失后，云层图5 '+rescueBeat(prompt,route.duration??4)+
+  const setting='全片统一设定\n印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。\n'
+  const seconds=route.duration??4
+  const catchAndThrow=rescueBeat(prompt,seconds)
+  // First/last-frame mode has two images, not the six reference-image slots.
+  if(route.before)return '图1 1-1首帧，男主坠入云层的画面；图2 1-1尾帧，下一段救援的真实首帧。\n'+setting+
+   '1-1，大全景，男主向下坠入云层图1，短暂消失后，云层中央翻涌，'+catchAndThrow+
+   '接触处松开，救援物顺势退回云层。男主沿抛出方向继续上升，受重力逐渐减速，第'+(seconds*.72).toFixed(1)+'秒到达最高点，随即自然加速下落。'+
+   '摄影机顺势上摇再连续拉远，始终跟住同一个男主，保持黑卷发、红色额印、金臂钏、白橙腰布，右手紧握金色莲灯不换手。'+
+   '最后'+Math.min(1,seconds*.2).toFixed(1)+'秒沿图2的落向进入构图，云层纹理、光向、人物比例、位置、姿势和灯的位置连续贴合图2，尾帧与下一段首帧重合，速度连续。'+
+   '一镜到底，不定格、不瞬移、不倒放、不重复接人。本镜不出现大鹏，不切断桥、不眨眼、不淡黑。\n禁止生成bgm。'
+  return '图1 男主；图2 金色莲灯；图3 巨大飞象； 图4 大鹏； 图5 云层；图6 1-1首帧，男主坠入云层的画面。\n'+setting+
+   '1-1，大全景，男主向下坠入云层图6 ，短暂消失后，云层图5 '+catchAndThrow+
    '此时大鹏从画右前景飞入，男主正好落在大鹏的背上，大鹏继续向画左飞翔摄影机跟着男主和大鹏摇一段距离，直到男主和大鹏背对镜头。\n禁止生成bgm。'
  }
  const key=route.from||'fall'

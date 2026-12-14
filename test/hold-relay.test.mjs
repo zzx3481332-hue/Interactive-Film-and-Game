@@ -12,14 +12,13 @@ const clip=(i,more={})=>{
  const id=i.toString().repeat(32)
  return {...base,id,run:id,at:i,asset:'art/'+id+'.mp4',...more}
 }
-const carpet=clip(1),trunk=clip(2)
+const carpet=clip(1),trunk=clip(2,{before:carpet.id})
 
 test('newest rescue is a prequel: trunk to carpet, one final exit, original clips unchanged',()=>{
  const order=story.rescueSequence([trunk,carpet])
  assert.deepEqual(order.map(x=>x.id),[trunk.id,carpet.id])
- assert.equal(order[0].outFrame,62)
- assert.equal(order[1].inFrame,33)
- assert.equal(order[1].outFrame,undefined)
+ assert.deepEqual(order,[trunk,carpet])
+ assert.deepEqual(story.rescueSequence([clip(2),carpet]),[clip(2)])
  assert.deepEqual(story.rescueSequence([trunk]),[trunk])
  assert.equal(carpet.outFrame,undefined)
  assert.equal(trunk.inFrame,undefined)
@@ -27,9 +26,7 @@ test('newest rescue is a prequel: trunk to carpet, one final exit, original clip
  assert.deepEqual(story.rescueSequence([next,trunk]),[next,trunk])
  const three=story.rescueSequence([next,trunk,carpet])
  assert.deepEqual(three.map(x=>x.id),[next.id,trunk.id,carpet.id])
- assert.equal(three[1].inFrame,undefined)
- assert.equal(three[1].outFrame,62)
- assert.equal(three[2].inFrame,33)
+ assert.deepEqual(three,[next,trunk,carpet])
  assert.deepEqual(story.rescueFrom(trunk,[carpet,next,trunk]),order)
  assert.deepEqual(story.rescueFrom(carpet,[carpet,next,trunk]),[carpet])
 })
@@ -54,6 +51,16 @@ test('prequel starts at the fall and ends on the old first frame, no second bird
  assert.match(request,/7秒/)
  assert.match(request,/禁止生成bgm/)
  assert.doesNotMatch(request,/落在大鹏的背上/)
+ assert.match(request,/图1.*坠入云层.*图2.*下一段.*首帧/)
+ assert.match(request,/全片统一设定\n印度神话动作冒险/)
+ assert.match(request,/1-1，大全景.*正中央伸出一根巨大的象鼻/)
+ assert.match(request,/松开.*减速.*最高点.*下落/)
+ assert.match(request,/云层.*光向.*人物比例/)
+ assert.doesNotMatch(request,/图[3-6]|飞毯/)
+ const rug=cloudPrompt('一张飞毯接住男主',{film:'hold',duration:12,before:carpet.id})
+ assert.match(rug,/12秒.*飞毯.*兜住.*回弹/)
+ assert.doesNotMatch(rug,/象鼻|落在大鹏的背上/)
+ assert.equal(rug.split('1-1，')[0],request.split('1-1，')[0])
  const send=async(_,payload)=>{
   const [,first,last]=payload.content
   assert.deepEqual(payload.content.slice(1).map(x=>x.role),['first_frame','last_frame'])
