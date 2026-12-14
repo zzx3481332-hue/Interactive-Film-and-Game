@@ -3,15 +3,35 @@ import https from 'node:https'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
+import {createHash,createHmac} from 'node:crypto'
 
 const service='https://47.109.153.5/boundary/six/'
 const files=new Set(['hold.mjs','hold-effects.mjs','hold-story.mjs','hold.css','world.mjs','fx.mjs','rail.mjs','lucide.min.js',
  'media/city-logo.png','media/city-icon.png','media/city-v2.jpg','media/city-v2.mp4','media/title-theme.mp3','media/press.webm','media/tap.webm','media/drag.webm','media/cloudhold.mp4','media/touch1.mp4','media/touch2.mp4','media/touch3.mp4','media/reel.svg'])
 const type={html:'text/html;charset=utf-8',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webm:'video/webm',mp4:'video/mp4',mp3:'audio/mpeg'}
 const host='127.0.0.1',embedded=process.argv.includes('--embedded'),port=embedded?19588:19586
-function relay(req,res,route,key){
- const headers={Authorization:'Bearer '+key}
+// Versioned, application-specific pseudonym. No raw machine ID in the request,
+// browser profile, game files, or logs. Changing package keys does not reset it.
+export function deviceAuthorization(key,platform,output){
+ const id=(platform==='win32'?/\bMachineGuid\s+REG_SZ\s+(\S+)/i:
+  platform==='darwin'?/"IOPlatformUUID"\s*=\s*"([^"]+)"/i:null)?.exec(output)?.[1].toLowerCase()
+ if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)||/^(0|-)+$|^(f|-)+$/.test(id))throw Error('Device unavailable')
+ const device=createHash('sha256').update('CloudSanctuary:v1:'+platform+':'+id).digest('hex')
+ const secret=createHash('sha256').update(key).digest()
+ const proof=createHmac('sha256',secret).update('device:v1:'+device).digest('hex')
+ return 'CloudDevice '+device+'.'+proof
+}
+function localAuthorization(key){
+ const options={encoding:'utf8',windowsHide:true,timeout:4000,stdio:['ignore','pipe','ignore']}
+ const output=process.platform==='win32'
+  ?execFileSync(path.join(process.env.SystemRoot,'System32','reg.exe'),['query','HKLM\\SOFTWARE\\Microsoft\\Cryptography','/v','MachineGuid','/reg:64'],options)
+  :process.platform==='darwin'?execFileSync('/usr/sbin/ioreg',['-rd1','-c','IOPlatformExpertDevice'],options):''
+ return deviceAuthorization(key,process.platform,output)
+}
+function relay(req,res,route,authorization){
+ if(!authorization)return res.writeHead(503,{'Content-Type':'application/json'}).end('{"error":"offline"}')
+ const headers={Authorization:authorization}
  if(req.method==='POST')headers['Content-Type']='application/json'
  if(req.headers.range)headers.Range=req.headers.range
  const upstream=https.request(service+route,{method:req.method,headers,signal:AbortSignal.timeout(route==='api/story'?34000:45000)},r=>{
@@ -29,6 +49,8 @@ function relay(req,res,route,key){
  req.pipe(upstream)
 }
 export function createPlayer({root,key,activity=()=>{}}){
+ let authorization
+ try{authorization=localAuthorization(key)}catch{ /* Offline playback still works. */ }
  const page=fs.readFileSync(path.join(root,'hold.html'),'utf8').replace('<html ','<html data-desktop ')
  return http.createServer((req,res)=>{
   const address=host+':'+req.socket.localPort
@@ -43,10 +65,10 @@ export function createPlayer({root,key,activity=()=>{}}){
    if(req.headers.origin!==origin||!req.headers['content-type']?.startsWith('application/json'))return reject(403)
    if(!['api/branches','api/story','api/render'].includes(route))return reject(404)
    if(!(Number(req.headers['content-length'])<=18000))return reject(413)
-   return relay(req,res,route,key)
+   return relay(req,res,route,authorization)
   }
   if(!['GET','HEAD'].includes(req.method))return reject(405)
-  if(/^art\/[a-f0-9]{32}\.mp4$/.test(route))return relay(req,res,route,key)
+  if(/^art\/[a-f0-9]{32}\.mp4$/.test(route))return relay(req,res,route,authorization)
   if(route==='alive'){activity();return res.writeHead(204,{'X-CloudHold':'1'}).end()}
   if(route===''){activity();return res.writeHead(200,{'Content-Type':type.html}).end(page)}
   if(!files.has(route))return reject(404)

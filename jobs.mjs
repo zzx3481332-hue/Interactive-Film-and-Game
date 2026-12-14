@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
-import {createHash} from 'node:crypto'
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto'
 import {submitVideo,lookup,makeImage,materialize,mediaStream} from './engine.mjs'
 import {pipeline} from 'node:stream/promises'
 import {pinSeam} from './rescue-seam.mjs'
@@ -186,31 +186,68 @@ export function checkQuota(recent,kind,cut){
  const pending=recent.filter(j=>j.kind===kind&&j.status==='pending')
  const parallel=kind==='video'&&cut?.ticket&&pending.every(j=>j.cut?.ticket)
  if(pending.length>=(parallel?3:1))throw Error('busy')
- const count=recent.filter(j=>j.kind===kind&&Boolean(j.cut?.ticket)===Boolean(cut?.ticket)).length
+ // Lifetime debits already bound desktop submissions. Keep the global
+ // concurrent worker guard above, but never charge them to the web pool.
+ if(cut?.device)return
+ const count=recent.filter(j=>!j.cut?.device&&j.kind===kind&&Boolean(j.cut?.ticket)===Boolean(cut?.ticket)).length
  if(count>=(kind==='video'?6:12))throw Error('limit')
 }
-// One revocable desktop build, one budget across installations. The service
-// stores only the digest. Read after body parsing and debit without an await.
+// Server-owned lifetime allowance. Only explicitly enabled release passes may
+// issue it. Authenticate before creating a file and keep identifiers off jobs.
+const sha=s=>createHash('sha256').update(s).digest('hex')
+function readBalance(file){
+ const entry=JSON.parse(fs.readFileSync(file,'utf8'))
+ if(!entry.disabled&&Array.isArray(entry.assets)&&
+    ['story','video'].every(k=>Number.isSafeInteger(entry[k])&&entry[k]>=0))return entry
+}
+function issuer(device,proof){
+ const dir=path.join(data,'passes')
+ if(!fs.existsSync(dir))return
+ for(const name of fs.readdirSync(dir)){
+  if(!/^[a-f0-9]{64}\.json$/.test(name))continue
+  const digest=name.slice(0,64)
+  const mac=createHmac('sha256',Buffer.from(digest,'hex')).update('device:v1:'+device).digest()
+  if(timingSafeEqual(mac,Buffer.from(proof,'hex')))return digest
+ }
+}
 export function desktopPass(header){
- const match=/^Bearer ([a-f0-9]{64})$/.exec(header||'')
- if(!match)return
- const digest=createHash('sha256').update(match[1]).digest('hex')
- const file=path.join(data,'passes',digest+'.json')
+ const legacy=/^Bearer ([a-f0-9]{64})$/.exec(header||'')
+ const [,device,proof]=/^CloudDevice ([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(header||'')||[]
+ const digest=legacy?sha(legacy[1]):device&&issuer(device,proof)
+ if(!digest)return
+ let file=path.join(data,'passes',digest+'.json')
  if(!fs.existsSync(file))return
- const record=JSON.parse(fs.readFileSync(file,'utf8'))
- if(record.disabled||!Array.isArray(record.assets)||
-    !['story','video'].every(k=>Number.isSafeInteger(record[k])&&record[k]>=0))return
+ const build=readBalance(file)
+ if(!build||device&&build.devices!==true)return
+ const oldScope=reel=>sha(digest+':'+reel).slice(0,32)
+ const owner=device&&sha('device:v1:'+device)
+ if(device){
+  const dir=path.join(data,'devices')
+  fs.mkdirSync(dir,{recursive:true,mode:0o700})
+  file=path.join(dir,owner+'.json')
+  if(!fs.existsSync(file)){
+   try{fs.writeFileSync(file,JSON.stringify({story:turnLimit,video:6,assets:[]}),{flag:'wx',mode:0o600})}
+   catch(e){if(e.code!=='EEXIST')throw e}
+  }
+ }
+ const record=device?readBalance(file):build
+ if(!record)return
  return {
-  scope:reel=>createHash('sha256').update(digest+':'+reel).digest('hex').slice(0,32),
-  canPlay:id=>record.assets.includes(id),
+  device:!!device,
+  scope:device?reel=>sha(owner+':'+reel).slice(0,32):oldScope,
+  legacyScope:device?oldScope:undefined,
+  canPlay:id=>record.assets.includes(id)||build.assets.includes(id),
   balance:{story:record.story,video:record.video},
   debit(kind,id){
-   if(!record[kind])throw Error(kind==='story'?'dialogue_limit':'pass_limit')
-   record[kind]--
-   if(kind==='video')record.assets.push(id)
-   fs.writeFileSync(file+'.tmp',JSON.stringify(record),{mode:0o600})
+   // Serialize read-modify-rename in the single service process, even for
+   // handles acquired before a competing request finished.
+   const current=readBalance(file)
+   if(!current?.[kind])throw Error(kind==='story'?'dialogue_limit':'pass_limit')
+   current[kind]--
+   if(kind==='video')current.assets.push(id)
+   fs.writeFileSync(file+'.tmp',JSON.stringify(current),{mode:0o600})
    fs.renameSync(file+'.tmp',file)
-   return record[kind]
+   return current[kind]
   }
  }
 }

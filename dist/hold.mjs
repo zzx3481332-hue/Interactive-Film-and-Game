@@ -525,8 +525,8 @@ function budget(balance){
  if(!installed)return
  if(balance){
   videoLeft=balance.video
-  talk.budget(balance.story)
-  $('cost').textContent='共享余 '+videoLeft+' 段 · 确认后计费'
+  if(Number.isInteger(balance.story))talk.budget(balance.story,true)
+  $('cost').textContent='本机剩余 '+videoLeft+' 段 · 确认后计费'
  }else{
   videoLeft=null
   $('cost').textContent='离线 · 主线可播放'
@@ -535,7 +535,7 @@ function budget(balance){
  idea.oninput()
  if(!videoLeft){
   $('finish').hidden=false
-  status.textContent=videoLeft===0?'本安装包的视频次数已用完。可回放已有支线或继续主线。':'暂时无法连接，仍可继续主线。'
+  status.textContent=videoLeft===0?'本机的视频次数已用完。可回放已有支线或继续主线。':'暂时无法连接，仍可继续主线。'
  }
 }
 function persist(stage){
@@ -666,7 +666,8 @@ $('confirm').onclick=async()=>{
   if(mode!=='waiting')return
   if(err.code==='pass_limit'){
    edit()
-   budget({video:0,story:20})
+   budget({video:0})
+   loadShelf()
   }else if([400,401,429,503].includes(err.status)){
    edit(err.code==='limit'?'近 24 小时支线额度已用完，可继续主线。':err.code==='busy'?'有支线正在生成，可稍后再试或继续主线。':'暂时无法提交，可稍后再试或继续主线。')
   }else lookup()

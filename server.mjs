@@ -92,12 +92,14 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
     }
     const pass=desktopPass(req.headers.authorization)
     const guest=publicHold&&!ok&&req.headers.authorization===undefined
-    if(!ok&&!pass&&!guest)return json(401,{})
+    if(!pass&&(req.headers.authorization!==undefined||!ok&&!guest))return json(401,{})
     let reel=typeof body.reel==='string'&&/^[a-f0-9]{32}$/.test(body.reel)?body.reel:null
+    const oldReel=reel&&pass?.legacyScope?.(reel)
     if(pass&&reel)reel=pass.scope(reel)
+    const history=()=>oldReel?[...branches(reel),...branches(oldReel)].sort((a,b)=>b.at-a.at):branches(reel)
     if(p==='api/branches'){
      if(!reel)return json(400,{})
-     const list=branches(reel)
+     const list=history()
      return json(200,{branches:guest?list.filter(j=>j.film==='hold').map(playable):list,balance:pass?.balance})
     }
     let s=stateOf(body.state)
@@ -109,11 +111,11 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
      const narrated=s.film==='hold'
      if(narrated&&(!reel||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run)))return json(400,{})
      if(!process.env.STORY_KEY)return json(503,{error:'offline'})
-     if(inFlight>2||!allow('chat',15,60000)||!allow('day',250,86400000))return json(429,{})
+     if(inFlight>2||(!pass?.device&&(!allow('chat',15,60000)||!allow('day',250,86400000))))return json(429,{})
      if(pass?.balance.story===0)return json(429,{error:'dialogue_limit',remaining:0})
-     let remaining=narrated?claimTurn(reel,body.run):undefined
+     let remaining=narrated&&!pass?.device?claimTurn(reel,body.run):undefined
      if(remaining===-1)return json(429,{error:'dialogue_limit',remaining:0})
-     if(pass)remaining=Math.min(remaining,pass.debit('story'))
+     if(pass)remaining=Math.min(remaining??Infinity,pass.debit('story'))
      inFlight++
      try{return json(200,{...await (s.film?cloudDirector:director)(s,text),remaining})}finally{inFlight--}
     }
@@ -126,7 +128,7 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
       if(body.duration!==undefined&&!validLength(body.duration))return json(400,{})
       if(!reel||kind!=='video'||(!legacy&&s.time!==hold.fall)||body.frame?.src!==hold.src||body.frame.time!==s.time||
        body.continueFrom!==undefined||typeof body.run!=='string'||!/^[a-f0-9]{32}$/.test(body.run))return json(400,{})
-      const existing=branches(reel).find(j=>j.film==='hold'&&j.run===body.run)
+      const existing=history().find(j=>j.film==='hold'&&j.run===body.run)
       if(existing)return json(202,guest?playable(existing):existing)
      }else if(body.frame?.src===hold.src)return json(400,{})
      if(body.rescue!==undefined&&(body.rescue!==true||kind!=='video'||s.film!=='lotus'||s.time!==rescueWindow.start))return json(400,{})
@@ -143,8 +145,9 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
       if(s.film==='hold'){
        route.duration=body.duration??rescueLength.min
        cut={duration:route.duration,model:hold.videoModel,ticket:hash(reel+':'+body.run).toString('hex')}
+       if(pass?.device)cut.device=true
        // Never accept an asset path or predecessor ID from the player.
-       const previous=!legacy&&precedingRescue(branches(reel))
+       const previous=!legacy&&precedingRescue(history())
        if(previous){
         route.before=previous.id
         route.cue='向上抛起后落向云层，接下一镜的首帧。'
@@ -181,7 +184,7 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
    // Only the current public film's allowlisted media may leave the Node data path.
    // Keep the original URL for old range requests, private renders and offline players.
    if(publicHold&&holdFiles.has(p)&&p.startsWith('media/')&&req.headers['x-lotus-accel']==='1'){
-    const web=p===hold.src&&url.searchParams.get('v')==='1215-web1'&&fs.existsSync('dist/media/cloudhold-web.mp4')
+    const web=p===hold.src&&['1215-web1','1215-mix1'].includes(url.searchParams.get('v'))&&fs.existsSync('dist/media/cloudhold-web.mp4')
     const name=web?'cloudhold-web.mp4':p.slice('media/'.length)
     res.removeHeader('Cache-Control')
     res.setHeader('X-Accel-Redirect','/boundary/six/_media/'+name)

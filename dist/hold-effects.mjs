@@ -134,13 +134,18 @@ export function narrator({$,movie,post,reel,round,read,save,notify,stop,resume,s
  const memories=[]
  let token=0,busy=false,voice
  const last=read('turns',null)
- let remaining=last?.round===round?last.remaining:turnLimit
- function budget(value){
+ const device=document.documentElement.hasAttribute('data-desktop')
+ const placeholder=act.placeholder
+ const depleted=device?'本机对话已用完':'本轮对话已用完'
+ if(device)$('remaining').title='本机剩余对话次数'
+ let remaining=!device&&last?.round===round?last.remaining:turnLimit
+ function budget(value,fromServer=false){
+  if(device&&fromServer&&!busy)remaining=turnLimit
   remaining=Math.max(0,Math.min(remaining,value))
   save('turns',{round,remaining})
   $('remaining').textContent='余 '+remaining+' 次'
   act.disabled=$('mic').disabled=!remaining
-  if(!remaining)act.placeholder='本轮对话已用完'
+  act.placeholder=remaining?placeholder:depleted
  }
  budget(remaining)
  function open(){
@@ -193,7 +198,7 @@ export function narrator({$,movie,post,reel,round,read,save,notify,stop,resume,s
   }catch(err){
    if(err.code==='dialogue_limit'){
     budget(0)
-    if(turn===token){close();notify('本轮对话已用完')}
+    if(turn===token){close();notify(depleted)}
     return
    }
   }
