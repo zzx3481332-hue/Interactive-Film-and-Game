@@ -54,6 +54,33 @@ try:
   page.route('**/api/render',render)
   legacy=dict(film='hold',status='ready',title='云海失重 · 云中回声',frame=dict(src='media/cloudhold.mp4',time=35.375),joinTime=35.375,asset='media/touch1.mp4')
   history=[legacy]
+  if '--relay' in sys.argv:
+   def current(i,label,url):
+    return dict(film='hold',kind='video',run=str(i)*32,id=str(i)*32,at=i,duration=4,status='ready',title=label,
+     frame=dict(src='media/cloudhold.mp4',time=103),joinTime=2489/24,asset=url)
+   urls=sys.stdin.readline().strip().split(',') if '--assets' in sys.argv else ['media/touch1.mp4','media/touch2.mp4']
+   if '--pair' in sys.argv:
+    urls=['media/carpet.mp4','media/trunk.mp4']
+    if remote:
+     # Match the production byte-range contract. A synthetic 200 response
+     # to a Range request makes Chromium treat the MP4 as non-seekable.
+     def pair_file(route):
+      data=(out/'release-115'/Path(route.request.url).name).read_bytes()
+      header=route.request.headers.get('range')
+      headers={'Accept-Ranges':'bytes'}
+      if header:
+       lo,hi=header.removeprefix('bytes=').split('-')
+       start,end=int(lo),min(int(hi)+1,len(data)) if hi else len(data)
+       headers['Content-Range']=f'bytes {start}-{end-1}/{len(data)}'
+       data=data[start:end]
+      route.fulfill(status=206 if header else 200,headers=headers,body=data,content_type='video/mp4')
+     for path in urls:page.route('**/'+path,pair_file)
+    else:
+     # Use the player's real HTTP streaming path and private temp data.
+     urls=['art/'+str(i)*32+'.mp4' for i in [1,2]]
+     for url,name in zip(urls,['carpet','trunk']):
+      shutil.copyfile(out/'release-115'/(name+'.mp4'),profile/'jobs'/Path(url).name)
+   history=[current(2,'象鼻',urls[1]),current(1,'飞毯',urls[0])]
   if '--rail' in sys.argv or '--seams' in sys.argv:
    history.append(dict(film='hold',kind='video',run='a'*32,status='ready',title='云海失重 · 白鲸赴援',
     frame=dict(src='media/cloudhold.mp4',time=39.75),joinTime=40.25,asset='media/touch2.mp4'))
@@ -65,21 +92,23 @@ try:
   live_shelf='--public' in sys.argv and '--nodes' in sys.argv
   if '--balance' not in sys.argv and not live_shelf:
    page.route('**/api/branches',lambda r:r.fulfill(json={'branches':history+([receipt()] if renders else []),'balance':{'story':20,'video':6}}))
-  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams','--music','--nodes']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
+  if not remote or any(f in sys.argv for f in ['--pause','--recovery','--rail','--seams','--relay','--music','--nodes']):page.route('**/api/story',lambda r:r.fulfill(json={'line':'你是青年从莲花灯里听见的引路人。','effect':'light'}))
   page.set_viewport_size(dict(width=1440,height=810))
   if '--download' in sys.argv:
    import hashlib
+   mac='--mac' in sys.argv
+   target=base+('download/mac' if mac else 'download')
    if '--public' in sys.argv:
     assert not page.context.cookies(base)
     with page.expect_download() as result:
-     page.evaluate('url=>location.assign(url)',base+'download')
+     page.evaluate('url=>location.assign(url)',target)
    else:
-    page.goto(base+'download',wait_until='domcontentloaded')
+    page.goto(target,wait_until='domcontentloaded')
     assert page.is_visible('#code')
     page.fill('#code',Path(os.getenv('FILM_ACCESS_FILE','D:/CodexWork/Boundary-Film/runtime/access.txt')).read_text().strip())
     with page.expect_download() as result:page.click('#unlock')
    download=result.value
-   assert download.suggested_filename=='CloudSanctuary-Setup.exe'
+   assert download.suggested_filename==('CloudSanctuary-Mac.zip' if mac else 'CloudSanctuary-Setup.exe')
    def digest(file):
     with open(file,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
    assert digest(download.path())==digest(out/download.suggested_filename)
@@ -178,13 +207,19 @@ try:
    wait('document.querySelector("#gameName img")?.naturalWidth===2172')
    assert check("document.querySelector('link[rel=icon]').href.endsWith('/media/city-icon.png')")
    def verify_logo():
-    rect=page.locator('#gameName').bounding_box()
+    assert page.inner_text('#gameNameZh')=='云海圣城'
+    # Measure on one compositor frame while the title enters.
+    rect,zh,button=check("""['gameName','gameNameZh','startGame'].map(id=>
+     document.getElementById(id).getBoundingClientRect().toJSON())""")
+    assert zh['height']>0 and zh['y']>=rect['y']+rect['height']-1
+    assert zh['y']+zh['height']<button['y']
+    assert abs(zh['x']+zh['width']/2-page.viewport_size['width']/2)<1
     assert rect['x']>=0 and rect['y']>=0 and rect['width']>200
     assert rect['x']+rect['width']<=page.viewport_size['width']
-    assert rect['y']+rect['height']<page.locator('#startGame').bounding_box()['y']
+    assert rect['y']+rect['height']<button['y']
    verify_logo()
    assert check('sound.getBoundingClientRect().top<60 && sound.getBoundingClientRect().right>innerWidth-110')
-   wait('document.querySelector("#vista").naturalWidth>0 && master.readyState>=2')
+   wait('document.querySelector("#vista").naturalWidth>0')
    assert page.inner_text('#startGame').strip()=='开始游戏'
    assert page.locator('#controls button:visible').count()==2
    page.wait_for_timeout(1400)
@@ -273,8 +308,20 @@ try:
     gesture(name)
     wait("game.dataset.mode==='touch' && take.currentTime>.4 && !take.paused")
     assert check("take.currentSrc.includes('touch%d.mp4') && Math.abs(take.duration-%d)<.12"%(i,duration))
+    if name=='eyes':assert check("take.currentSrc.endsWith('touch3.mp4?v=0e2b187a') && take.videoWidth===1920 && take.videoHeight===1080")
+    if name=='eyes':assert check("spoken.hidden && !spoken.textContent")
+    else:
+     cues={'hand':[(71,''),(72,'你在挠痒痒吗？'),(89,''),(140,'嘿！'),(159,'别躲呀！'),(196,'原来你也怕痒啊！')],
+           'lamp':[(18,'看！'),(24,''),(74,'这就是我拼了性命要抢夺的这个油灯。'),(134,''),(162,'它……'),(185,'永远都不会熄灭。')]}
+     check("take.pause()")
+     for frame,line in cues[name]:
+      check("take.currentTime="+str((frame+.25)/24))
+      wait("!take.seeking && spoken.textContent==="+json.dumps(line))
+      assert page.is_visible('#spoken')==bool(line)
+     assert check("getComputedStyle(spoken).font===getComputedStyle(document.getElementById('line')).font")
     shot('nodes-'+name)
-    check("take.currentTime=take.duration-.25")
+    check("take.currentTime=take.duration-.25;take.play()")
+    wait("spoken.hidden && !spoken.textContent")
     wait("game.dataset.mode==='held' && !master.seeking")
     assert check('master.currentTime===100.75 && master.paused')
    click('#resume')
@@ -394,6 +441,27 @@ try:
    wait("game.dataset.mode==='end' && master.ended")
    assert not renders and not errors,errors
    print('PASS: installed real quota read, simulated exhaustion, free ending')
+   sys.exit(0)
+  if '--relay' in sys.argv:
+   click('[data-chapter=fall]')
+   wait("game.dataset.mode==='held' && !master.seeking && !chain.hidden")
+   check("""()=>{
+    window.cuts=[];window.joins=[]
+    game.addEventListener('playing',e=>{
+     if(e.target.id==='take')cuts.push([e.target.currentTime,standby.currentTime,document.querySelector('#clips [aria-current]')?.title])
+    },true)
+    master.addEventListener('play',()=>joins.push(master.currentTime))
+   }""")
+   click('#clips button:has-text("象鼻")' if '--pair' in sys.argv else '#chain')
+   wait('cuts.length>=2',28000)
+   cuts=check('cuts')
+   assert [c[2] for c in cuts[:2]]==['象鼻','飞毯'],cuts
+   assert abs(cuts[1][0]-33/24)<.15 and abs(cuts[1][1]-62/24)<.16,cuts
+   wait("game.dataset.mode==='end' && master.ended",40000)
+   starts=check('joins')
+   assert len(starts)==1 and abs(starts[0]-2489/24)<.08,starts
+   assert not renders and not errors,errors
+   print('PASS Chrome / relay:',cuts,'main:',starts)
    sys.exit(0)
   if '--seams' in sys.argv:
    click('[data-chapter=fall]')

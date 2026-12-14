@@ -11,6 +11,16 @@ export const hold={
  takes:{hand:'media/touch1.mp4',lamp:'media/touch2.mp4',eyes:'media/touch3.mp4'},
  fall:2472/24,join:2489/24
 }
+// Source edit: 24 fps, [first voiced frame, first quiet frame). The eye
+// take has no dialogue. Never drive captions from elapsed wall time.
+const dialogue={
+ hand:[[72,89,'你在挠痒痒吗？'],[140,145,'嘿！'],[159,171,'别躲呀！'],[196,217,'原来你也怕痒啊！']],
+ lamp:[[18,24,'看！'],[74,134,'这就是我拼了性命要抢夺的这个油灯。'],[162,171,'它……'],[185,215,'永远都不会熄灭。']]
+}
+export function dialogueAt(name,seconds){
+ const frame=Math.floor(seconds*24+.0001)
+ return dialogue[name]?.find(([start,end])=>frame>=start&&frame<end)?.[2]??''
+}
 export function checkpoint(time,touched){
  if(!touched&&time>=hold.time)return 'held'
  if(time>=hold.fall)return 'rescue'
@@ -21,6 +31,34 @@ export function rescueClip(job){
  return job?.film==='hold'&&job.frame?.src===hold.src&&!!job.run&&(
   (job.frame.time===hold.fall&&job.joinTime===hold.join)||
   (job.frame.time===39.75&&job.joinTime===40.25))
+}
+const currentCut=j=>rescueClip(j)&&j.kind==='video'&&j.frame.time===hold.fall
+export function precedingRescue(rows){
+ const shots=rows.filter(currentCut).sort((a,b)=>b.at-a.at)
+ const last=shots.find(j=>j.status!=='failed')
+ if(!last)return
+ if(last.status!=='ready'||!last.id||last.asset!=='art/'+last.id+'.mp4')throw Error('busy')
+ return last
+}
+// A later take is a prequel. Older stand-alone rescues have a full fall
+// and landing each; keep only the action at unmatched inner edges.
+export function rescueSequence(rows){
+ const ordered=rows.slice().sort((a,b)=>a.frame.time-b.frame.time||
+  (currentCut(a)&&currentCut(b)?b.at-a.at:a.at-b.at))
+ return ordered.map((job,i)=>{
+  const next=ordered[i+1],prev=ordered[i-1]
+  const shot={...job}
+  if(!currentCut(job)||!validLength(job.duration))return shot
+  // Old four-second takes: carpet starts catching at 33; trunk releases at 62.
+  if(currentCut(prev)&&prev.before!==job.id)shot.inFrame=Math.round(job.duration*33/4)
+  if(currentCut(next)&&job.before!==next.id)shot.outFrame=Math.round(job.duration*62/4)
+  return shot
+ })
+}
+export function rescueFrom(job,rows){
+ if(!currentCut(job))return [job]
+ const rest=rows.filter(j=>currentCut(j)&&j.status==='ready'&&j.asset&&j.id!==job.id&&j.at<=job.at)
+ return rescueSequence([job,...rest])
 }
 export const chapters=[
  {key:'theft',title:'神殿盗灯',start:0,cue:'青年携莲花灯穿过神殿，冲出人群。'},

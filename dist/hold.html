@@ -11,7 +11,7 @@
 </head>
 <body>
 <main id="game" data-mode="title">
- <section id="titleScreen" aria-labelledby="gameName">
+ <section id="titleScreen" aria-labelledby="gameName gameNameZh">
   <audio id="titleMusic" src="media/title-theme.mp3" loop preload="none"></audio>
   <img id="vista" src="media/cloudview.jpg" alt="" fetchpriority="high" draggable="false">
   <div class="title-art">
@@ -22,7 +22,8 @@
      <use href="#lotus" x="20" y="18" width="60" height="44" transform="translate(-7 0) scale(1.36 1.36)"/>
     </svg>
    </div>
-   <h1 id="gameName"><img src="media/city-logo.png" alt="City Above the Clouds · 云海圣城" draggable="false" fetchpriority="high" width="2172" height="724"></h1>
+   <h1 id="gameName"><img src="media/city-logo.png" alt="City Above the Clouds" draggable="false" fetchpriority="high" width="2172" height="724"></h1>
+   <div id="gameNameZh"><span>云海圣城</span></div>
    <div class="title-actions">
     <button id="startGame" class="gold" disabled><i data-lucide="play" aria-hidden="true"></i><span>开始游戏</span></button>
     <div id="checkpoint" hidden><img src="media/reel.svg" alt=""><span></span><button id="fromStart">从头开始</button></div>
@@ -30,7 +31,7 @@
   </div>
  </section>
  <div id="stage">
-  <video id="master" playsinline muted preload="auto" src="media/cloudhold.mp4?v=1215"></video>
+  <video id="master" playsinline muted preload="metadata" src="media/cloudhold.mp4?v=1215-web1"></video>
   <video id="take" playsinline preload="auto"></video>
   <video id="standby" playsinline preload="auto" muted></video>
   <section id="marks" aria-label="触摸断桥上的青年" hidden>
@@ -72,6 +73,7 @@
   </filter>
  </svg>
  <footer>
+  <p id="spoken" lang="zh-CN" hidden></p>
   <section id="caption" role="status" aria-live="polite" hidden>
    <span>旁白</span>
    <p id="line" hidden></p>

@@ -10,8 +10,9 @@ EnvironmentFile=/opt/boundary-film/config/server.env
 Environment=NODE_ENV=production
 Restart=on-failure
 RestartSec=4
-MemoryMax=396M
-CPUQuota=85%
+MemoryMax=704M
+CPUQuota=160%
+OOMPolicy=continue
 TasksMax=48
 UMask=0077
 PrivateTmp=true

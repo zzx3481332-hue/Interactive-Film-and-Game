@@ -52,7 +52,7 @@ export function videoDirection(prompt,route){
  ].join('\n')
 }
 const endpoint='/v1/video/generations'
-export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame='',model=models.video,references=[]){
+export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastFrame='',model=models.video,references=[],audio=references.length>0){
  const content=[{type:'text',text:prompt}]
  if(references.length&&(firstFrame||lastFrame))throw Error('mixed_references')
  for(const url of references)content.push({type:'image_url',image_url:{url},role:'reference_image'})
@@ -60,7 +60,7 @@ export async function submitVideo(prompt,send=api,firstFrame='',duration=4,lastF
  if(lastFrame)content.push({type:'image_url',image_url:{url:lastFrame},role:'last_frame'})
  // 2.5 first/last-frame shots must inherit the aspect ratio of the first frame.
  const ratio=firstFrame&&model==='seedance-2.5'?'adaptive':'16:9'
- const j=await send(endpoint,{model,content,ratio,resolution:'1080p',duration,generate_audio:references.length>0,watermark:false},'video')
+ const j=await send(endpoint,{model,content,ratio,resolution:'1080p',duration,generate_audio:audio,watermark:false},'video')
  const id=j.task_id||j.id||j.data?.task_id||j.data?.id
  if(!id||!/^[\w.-]{2,180}$/.test(id))throw Error('missing_id')
  return id
@@ -125,6 +125,9 @@ function rescueBeat(input,seconds){
 }
 export function cloudPrompt(prompt,route){
  if(route.film==='hold'){
+  if(route.before)return '这是下一段救援的前段，尾帧必须对齐下一段的真实首帧。印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手始终拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。'+
+   '大全景，延续首帧的坠落速度，男主沉入云层。'+rescueBeat(prompt,route.duration??4)+
+   '摄影机跟随他腾空再落向云层，按尾帧中人物的位置、姿势、落向与景别结束。本镜不出现大鹏，不落上鸟背，不切断桥、不眨眼、不淡黑。\n禁止生成bgm。'
   return '图1 男主；图2 金色莲灯；图3 巨大飞象； 图4 大鹏； 图5 云层；图6 1-1首帧，男主坠入云层的画面。\n全片统一设定\n'+
    '印度神话动作冒险，好莱坞写实电影质感。冷白云海。男主右手拿着金色莲灯。无 BGM，无对白、旁白、字幕、文字、游戏界面或水印，只保留环境声和动作音效。快速镜头运动，拉出运动模糊。\n'+
    '1-1，大全景，男主向下坠入云层图6 ，短暂消失后，云层图5 '+rescueBeat(prompt,route.duration??4)+

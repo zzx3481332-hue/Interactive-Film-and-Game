@@ -3,6 +3,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {createPlayer} from '../desktop/host.mjs'
 
+test('macOS opens the same loopback player with the installed browser',async()=>{
+ const {macBrowser}=await import('../desktop/host.mjs')
+ const url='http://127.0.0.1:19586/'
+ assert.deepEqual(macBrowser(url,()=>false),['/usr/bin/open',[url]])
+ assert.deepEqual(macBrowser(url,()=>true),['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--app='+url]])
+})
+
 test('desktop serves local movie ranges, never exposes pass and does not forward cross-site calls',async t=>{
  const server=createPlayer({root:'dist',key:'9'.repeat(64)})
  await new Promise(r=>server.listen(0,'127.0.0.1',r))

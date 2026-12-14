@@ -7,7 +7,7 @@ import {cloudDirector,cloudPrompt} from '../engine.mjs'
 import {submitShot} from '../jobs.mjs'
 import {createService} from '../server.mjs'
 
-test('separate rolling limits, single rescue ticket and global pending guard',async()=>{
+test('separate rolling limits, single rescue ticket and bounded parallel rescues',async()=>{
  const {checkQuota,renderID}=await import('../jobs.mjs')
  const cut={ticket:'1'.repeat(64)}
  const frame={src:hold.src,time:hold.fall}
@@ -20,6 +20,11 @@ test('separate rolling limits, single rescue ticket and global pending guard',as
  assert.throws(()=>checkQuota(current,'video',cut),/limit/)
  assert.throws(()=>checkQuota(old,'video'),/limit/)
  assert.throws(()=>checkQuota([{kind:'video',status:'pending'}],'video',cut),/busy/)
+ const pending=Array.from({length:3},(_,n)=>({kind:'video',status:'pending',cut:{ticket:String(n+2).repeat(64)}}))
+ assert.doesNotThrow(()=>checkQuota(pending.slice(0,2),'video',cut))
+ assert.throws(()=>checkQuota(pending,'video',cut),/busy/)
+ assert.throws(()=>checkQuota(pending.slice(0,1),'video'),/busy/)
+ assert.throws(()=>checkQuota([...pending.slice(0,2),...current.slice(0,4)],'video',cut),/limit/)
 })
 test('one bridge handoff, before the camera cuts to a side view',()=>{
  assert.equal(hold.time,2418/24)
@@ -53,6 +58,13 @@ test('three supplied clips retain their original rates, frames and audio',{skip:
   assert.deepEqual([video.width,video.height,Number(video.nb_frames),audio?.codec_name,video.r_frame_rate],
    i===2?[1920,1080,600,undefined,'60/1']:[1280,720,[240,288][i],'aac','24/1'])
  }
+})
+test('eye drag uses the December replacement, not the earlier silent clip of identical length',{skip:!existsSync('dist/media/touch3.mp4')},async()=>{
+ const {createHash}=await import('node:crypto')
+ const {readFileSync}=await import('node:fs')
+ const hash=createHash('sha256').update(readFileSync('dist/'+hold.takes.eyes)).digest('hex')
+ assert.equal(hash,'0e2b187aac0bcc9e56f132b24caea8a1ab7b689474568be4f55c5230ad5b5ac9')
+ assert.ok(readFileSync('dist/hold.mjs','utf8').includes(hash.slice(0,8)))
 })
 test('the main timeline always stops at the rescue gate',async()=>{
  const {checkpoint}=await import('../dist/hold-story.mjs')

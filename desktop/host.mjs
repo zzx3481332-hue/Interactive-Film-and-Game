@@ -65,6 +65,12 @@ export function createPlayer({root,key,activity=()=>{}}){
  })
 }
 
+export function macBrowser(url,exists=fs.existsSync){
+ const root='Google Chrome.app/Contents/MacOS/Google Chrome'
+ const chrome=['/Applications',path.join(process.env.HOME||'/', 'Applications')].map(dir=>path.posix.join(dir,root)).find(p=>exists(p))
+ return chrome?[chrome,['--app='+url]]:['/usr/bin/open',[url]]
+}
+
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const home=path.dirname(process.argv[1])
  const key=fs.readFileSync(path.join(home,'access.key'),'utf8').trim()
@@ -72,6 +78,11 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  const url='http://'+host+':'+port+'/'
  const launch=()=>{
   if(embedded||process.argv.includes('--test'))return
+  if(process.platform==='darwin'){
+   const [cmd,args]=macBrowser(url)
+   spawn(cmd,args,{detached:true,stdio:'ignore'}).unref()
+   return
+  }
   const roots=[process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA].filter(Boolean)
   const browser=['Google/Chrome/Application/chrome.exe','Microsoft/Edge/Application/msedge.exe']
    .flatMap(f=>roots.map(r=>path.join(r,f))).find(f=>fs.existsSync(f))

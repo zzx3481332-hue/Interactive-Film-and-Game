@@ -57,16 +57,24 @@ export async function storeRescue(stream,source){
   await fs.promises.rename(temp,source)
  }finally{fs.rmSync(temp,{force:true})}
 }
+// Provider work and downloads can overlap. Only one decoder/encoder pair fits
+// in the film cgroup. Wait after staging the input, never holding a network socket.
+let encoder=Promise.resolve()
+function withEncoder(work){
+ const result=encoder.then(work)
+ encoder=result.catch(()=>{}) // A broken clip must not poison the next slot.
+ return result
+}
 // The 1080p provider file can be 10-bit HEVC. Keep the original private and
 // atomically publish a browser-compatible copy without trimming either anchor.
 export async function prepareRescue(bytes,file){
  const source=file+'.source',temp=file+'.tmp.mp4'
  await storeRescue(Buffer.isBuffer(bytes)?[bytes]:bytes,source)
  try{
-  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-xerror','-y','-protocol_whitelist','file',
+  await withEncoder(()=>promisify(execFile)('ffmpeg',['-nostdin','-v','error','-xerror','-y','-filter_threads','1','-protocol_whitelist','file',
    '-f','mov','-threads','2','-i',source,'-map','0:v:0','-map','0:a:0?','-c:a','aac','-b:a','192k','-c:v','libx264','-preset','veryfast',
-   '-threads','2','-pix_fmt','yuv420p','-crf','16','-movflags','+faststart',temp],
-   {timeout:300000,windowsHide:true})
+   '-threads','2','-pix_fmt','yuv420p','-crf','16','-x264-params','rc-lookahead=6:sync-lookahead=0','-movflags','+faststart',temp],
+   {timeout:300000,windowsHide:true}))
   fs.renameSync(temp,file)
  }finally{fs.rmSync(temp,{force:true})}
 }
@@ -120,17 +128,25 @@ export function renderID(kind,prompt,frame,cut){
  return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,32)
 }
 // Order is part of the film contract. No reference comes from a player URL.
+function rescueReference(index){
+ const bytes=fs.readFileSync('production/hold-refs/'+index+'.jpg')
+ if(bytes.length<1024||bytes.readUInt16BE(0)!==0xffd8||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('invalid_reference')
+ return 'data:image/jpeg;base64,'+bytes.toString('base64')
+}
 function rescueReferences(){
- return [1,2,3,4,5,6].map(index=>{
-  const bytes=fs.readFileSync('production/hold-refs/'+index+'.jpg')
-  if(bytes.length<1024||bytes.readUInt16BE(0)!==0xffd8||bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Error('invalid_reference')
-  return 'data:image/jpeg;base64,'+bytes.toString('base64')
- })
+ return [1,2,3,4,5,6].map(rescueReference)
 }
 export async function submitShot(prompt,frame,joinTime,send,cut,references){
  if(frame?.src===master.src){
   if(joinTime!==master.join)throw Error('invalid_frame')
   sourceFile(frame)
+  if(cut?.following){
+   // Prepend to the reel: only its oldest (final) rescue lands on Garuda.
+   const file=sourceFile({src:cut.following.asset,time:0})
+   const first=rescueReference(6)
+   const last=await withEncoder(()=>frameJPEG(file,0))
+   return submitVideo(prompt,send,first,cut.duration,last,master.videoModel,[],true)
+  }
   return submitVideo(prompt,send,'',cut?.duration??rescueLength.min,'',master.videoModel,references??rescueReferences())
  }
  if(cut){
@@ -157,8 +173,9 @@ export function claimTurn(reel,run,root=data){
  return turnLimit-used-1
 }
 export function checkQuota(recent,kind,cut){
- // Ticketed rescues have a separate allowance, but share the worker.
- if(recent.some(j=>j.kind===kind&&j.status==='pending'))throw Error('busy')
+ const pending=recent.filter(j=>j.kind===kind&&j.status==='pending')
+ const parallel=kind==='video'&&cut?.ticket&&pending.every(j=>j.cut?.ticket)
+ if(pending.length>=(parallel?3:1))throw Error('busy')
  const count=recent.filter(j=>j.kind===kind&&Boolean(j.cut?.ticket)===Boolean(cut?.ticket)).length
  if(count>=(kind==='video'?6:12))throw Error('limit')
 }
@@ -194,7 +211,8 @@ export function begin(kind,prompt,frame,joinTime,cut,pass){
  if(prior)return visible(prior)
  const recent=fs.readdirSync(data).filter(n=>/^[a-f0-9]{32}\.json$/.test(n)).map(n=>readJob(n.slice(0,32))).filter(j=>j.at>Date.now()-86400000)
  checkQuota(recent,kind,cut)
- const references=frame?.src===master.src?rescueReferences():undefined
+ if(cut?.ticket&&cut.following)sourceFile({src:cut.following.asset,time:0})
+ const references=frame?.src===master.src&&!cut?.following?rescueReferences():undefined
  pass?.debit('video',id)
  const j=save({id,kind,at:Date.now(),status:'pending',cut})
  ;(async()=>{

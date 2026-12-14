@@ -11,9 +11,9 @@ import {start,places,clean} from './dist/world.mjs'
 import {begin,data,initJobs,readJob,visible,archive,branches,claimTurn,desktopPass} from './jobs.mjs'
 import {continuation} from './continuity.mjs'
 import {bindAssets} from './lotus-assets.mjs'
-import {hold,chapterAt,voices,rescueLength,validLength} from './dist/hold-story.mjs'
+import {hold,chapterAt,voices,rescueLength,validLength,precedingRescue} from './dist/hold-story.mjs'
 const hash=x=>createHash('sha256').update(x).digest()
-const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webm:'video/webm',mp4:'video/mp4',mp3:'audio/mpeg',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
+const types={zip:'application/zip',html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webm:'video/webm',mp4:'video/mp4',mp3:'audio/mpeg',png:'image/png',webp:'image/webp',jpg:'image/jpeg',woff2:'font/woff2'}
 function sendFile(req,res,f){
  if(!fs.existsSync(f))return res.writeHead(404).end()
  const size=fs.statSync(f).size
@@ -25,7 +25,9 @@ function sendFile(req,res,f){
  if(f.endsWith('mp4'))slice['Cache-Control']='private,max-age=7200'
  res.writeHead(m?206:200,slice)
  if(req.method==='HEAD')return res.end()
- fs.createReadStream(f,{start,end}).on('error',()=>res.destroy()).pipe(res)
+ const stream=fs.createReadStream(f,{start,end})
+ res.once('close',()=>stream.destroy())
+ stream.on('error',()=>res.destroy()).pipe(res)
 }
 function stateOf(s){
  if(s?.film==='lotus'||s?.film==='hold'){
@@ -141,6 +143,13 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
       if(s.film==='hold'){
        route.duration=body.duration??rescueLength.min
        cut={duration:route.duration,model:hold.videoModel,ticket:hash(reel+':'+body.run).toString('hex')}
+       // Never accept an asset path or predecessor ID from the player.
+       const previous=!legacy&&precedingRescue(branches(reel))
+       if(previous){
+        route.before=previous.id
+        route.cue='向上抛起后落向云层，接下一镜的首帧。'
+        cut.following={asset:previous.asset}
+       }
       }
       if(six){
        const time=Math.min(47.875,8*(1+Math.floor(s.time/8)))
@@ -169,10 +178,20 @@ export function createService({access=process.env.ACCESS,secure=!!access,publicH
    if(!['HEAD','GET'].includes(req.method))return json(405,{})
    const mode=url.searchParams.get('film')
    if(publicHold&&!p&&(!mode||mode==='hold'))return sendFile(req,res,'dist/hold.html')
-   if(p==='download'&&(access||publicHold)){
+   // Only the current public film's allowlisted media may leave the Node data path.
+   // Keep the original URL for old range requests, private renders and offline players.
+   if(publicHold&&holdFiles.has(p)&&p.startsWith('media/')&&req.headers['x-lotus-accel']==='1'){
+    const web=p===hold.src&&url.searchParams.get('v')==='1215-web1'&&fs.existsSync('dist/media/cloudhold-web.mp4')
+    const name=web?'cloudhold-web.mp4':p.slice('media/'.length)
+    res.removeHeader('Cache-Control')
+    res.setHeader('X-Accel-Redirect','/boundary/six/_media/'+name)
+    return res.end()
+   }
+   if((p==='download'||p==='download/mac')&&(access||publicHold)){
     if(!ok&&!publicHold)return sendFile(req,res,'dist/gate.html')
-    res.setHeader('Content-Disposition','attachment; filename="CloudSanctuary-Setup.exe"')
-    return sendFile(req,res,path.join(data,'CloudSanctuary-Setup.exe'))
+    const packageName=p==='download/mac'?'CloudSanctuary-Mac.zip':'CloudSanctuary-Setup.exe'
+    res.setHeader('Content-Disposition','attachment; filename="'+packageName+'"')
+    return sendFile(req,res,path.join(data,packageName))
    }
    if(!ok){
     if(publicHold&&holdFiles.has(p))return sendFile(req,res,'dist/'+p)

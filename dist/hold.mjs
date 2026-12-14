@@ -1,5 +1,5 @@
 import './fx.mjs'
-import {hold,checkpoint,stageSize,voices,chapters,chapterAt,rescueClip,rescueLength,validLength} from './hold-story.mjs'
+import {hold,dialogueAt,checkpoint,stageSize,voices,chapters,chapterAt,rescueClip,rescueSequence,rescueFrom,rescueLength,validLength} from './hold-story.mjs'
 import {playerKey} from './rail.mjs'
 import {narrator,bindSpots,modelPicker} from './hold-effects.mjs'
 
@@ -36,7 +36,29 @@ if(resume&&!resume.edition){
  if(resume.stage==='final')resume.start=hold.join
 }
 let mode,touched=false,nextTimer,source
+const spoken=$('spoken')
+let speechFrame,speaking
+function syncDialogue(time){
+ const line=dialogueAt(speaking,time)
+ if(spoken.textContent!==line){
+  spoken.textContent=line
+  spoken.hidden=!line
+ }
+}
+function watchDialogue(id){
+ if(speechFrame!=null)take.cancelVideoFrameCallback(speechFrame)
+ speaking=id
+ speechFrame=null
+ syncDialogue(0)
+ if(!id||!take.requestVideoFrameCallback)return
+ const tick=(_,frame)=>{
+  syncDialogue(frame.mediaTime)
+  speechFrame=take.requestVideoFrameCallback(tick)
+ }
+ speechFrame=take.requestVideoFrameCallback(tick)
+}
 function enter(value){
+ if(mode==='touch')watchDialogue(null)
  mode=game.dataset.mode=value
  setSpots(value==='held')
  if(value==='held')fitRail()
@@ -66,7 +88,8 @@ const setSpots=bindSpots({marks:$('marks'),points:hold.points,stop:()=>clearTime
   if(mode!=='held')return
   talk.close()
   enter('touch')
-  playTake(hold.takes[id]+'?v=1215')
+  playTake(hold.takes[id]+(id==='eyes'?'?v=0e2b187a':'?v=1215'))
+  if(id!=='eyes')watchDialogue(id)
  }
 })
 stage.ondragstart=e=>e.preventDefault()
@@ -199,11 +222,19 @@ function markClip(){
   else item.removeAttribute('aria-current')
  }
 }
+function loadTake(video,path,shot){
+ video.src=path
+ // Set the default playback position even before metadata is ready. URL
+ // fragments alone may be ignored by cached or proxied MP4 responses.
+ if(shot?.inFrame)video.currentTime=shot.inFrame/24
+}
 function playTake(path,prepared=false){
  source=path
  const active=take
  active.muted=movie.muted
- if(!prepared||active.error)active.src=path
+ const shot=mode==='branch'?queue[0]:null
+ if(!prepared||active.error)loadTake(active,path,shot)
+ else if(shot?.inFrame&&active.currentTime<shot.inFrame/24)active.currentTime=shot.inFrame/24
  markClip()
  active.play().catch(e=>{
   if(e.name!=='AbortError'&&active===take&&source===path&&['touch','branch'].includes(mode))retry('播放此片段',()=>playTake(path))
@@ -220,7 +251,7 @@ for(const video of [take,standby]){
   clearTimeout(prepareTimer)
   prepareTimer=setTimeout(()=>{
    standby.classList.remove('playing')
-   if(queue[1])standby.src=queue[1].asset
+   if(queue[1])loadTake(standby,queue[1].asset,queue[1])
    if(movie.currentTime!==hold.join)movie.currentTime=hold.join
   },220)
  }
@@ -231,17 +262,22 @@ for(const video of [take,standby]){
    touched=true
    freeze()
   }else if(mode==='branch'){
-   clearTimeout(prepareTimer)
-   if(queue.length===1)return showFinal(hold.join)
-   queue.shift()
-   const previous=take
-   take=standby
-   standby=previous
-   standby.id='standby'
-   take.id='take'
-   playTake(queue[0].asset,take.getAttribute('src')===queue[0].asset)
+   advanceBranch()
   }
  }
+}
+function advanceBranch(){
+ clearTimeout(prepareTimer)
+ if(queue.length<=1)return showFinal(hold.join)
+ take.pause()
+ queue.shift()
+ const previous=take
+ take=standby
+ standby=previous
+ standby.id='standby'
+ take.id='take'
+ const next=queue[0]
+ playTake(next.asset,take.getAttribute('src')===next.asset)
 }
 function showFinal(start){
  chapterButtons.get('rescue').disabled=false
@@ -434,7 +470,9 @@ function freeze(){
  schedule()
 }
 function clock(){
+ if(speaking&&!take.requestVideoFrameCallback)syncDialogue(take.currentTime)
  syncChapter()
+ if(mode==='branch'&&queue[0]?.outFrame&&!take.paused&&!take.seeking&&take.currentTime*24>=queue[0].outFrame)advanceBranch()
  if(mode==='film'){
   const stop=checkpoint(movie.currentTime,touched)
   if(stop==='held')freeze()
@@ -597,12 +635,17 @@ function playBranch(job,rest=[]){
  enter('branch')
  playTake(job.asset)
 }
-function handle(job){
+function playRescue(job,rows){
+ const [first,...rest]=rescueFrom(job,rows)
+ playBranch(first,rest)
+}
+function handle(job,rows){
  if(mode!=='waiting')return
  if(!job||job.run!==progress.run||job.film!=='hold'){
   queryOnly('尚未查到回执，请稍后查询，不会再次扣费。')
  }else if(job.status==='ready'&&job.asset&&rescueClip(job)){
-  playBranch(job)
+  if(rows)playRescue(job,rows)
+  else lookup()
  }else if(job.status==='pending'){
   pollTimer=setTimeout(lookup,3500)
  }else if(job.status==='failed'){
@@ -637,7 +680,7 @@ async function lookup(){
   if(mode!=='waiting')return
   budget(balance)
   ++shelfRequest
-  handle(branches.find(j=>j.run===progress.run))
+  handle(branches.find(j=>j.run===progress.run),branches)
   renderShelf(branches)
  }
  catch{queryOnly('网络暂时不可用，恢复后请查询原任务。')}
@@ -670,7 +713,7 @@ function renderShelf(jobs,report=false){
  $('clips').replaceChildren()
  const available=[]
  let pending=false,failed=false
- for(const job of jobs){
+ for(const job of jobs.slice().sort((a,b)=>(b.at||0)-(a.at||0))){
   if(job.film!=='hold'||job.frame?.src!==hold.src)continue
   const old=job.frame.time===35.375&&job.joinTime===35.375
   if(!old&&!rescueClip(job))continue
@@ -695,7 +738,7 @@ function renderShelf(jobs,report=false){
   item.title=state?name+' · '+state:name
   item.lastChild.textContent=state||name
   item.dataset.asset=job.asset||''
-  item.onclick=()=>playBranch(job)
+  item.onclick=()=>playRescue(job,jobs)
   $('clips').append(item)
   if(item.disabled)continue
   available.push(job)
@@ -703,13 +746,12 @@ function renderShelf(jobs,report=false){
   const b=document.createElement('button')
   b.type='button'
   b.textContent='▷ '+name
-  b.onclick=()=>playBranch(job)
+  b.onclick=()=>playRescue(job,jobs)
   shelf.append(b)
  }
- // Play the matching 849 loops first, then the cloud takes in shooting order.
- available.sort((a,b)=>a.frame.time-b.frame.time||(a.at||0)-(b.at||0))
+ const sequence=rescueSequence(available)
  $('chain').hidden=available.length<2
- $('chain').onclick=()=>playBranch(available[0],available.slice(1))
+ $('chain').onclick=()=>playBranch(sequence[0],sequence.slice(1))
  markClip()
  if(mode!=='waiting'&&$('clips').querySelector('[data-status=pending]'))shelfTimer=setTimeout(loadShelf,9000)
  if(report&&mode==='end')notify(pending?'还有支线等待回执':shelf.childElementCount?'可回放已完成的支线':failed?'支线生成失败，未重新提交':'还没有可播放的支线')

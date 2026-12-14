@@ -23,6 +23,7 @@ test('public hold entry and installer do not require a shared login',async t=>{
  const get=(path,headers)=>fetch(url+path,{headers})
  const post=(path,body,headers)=>fetch(url+'api/'+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})
  writeFileSync(join(root,'CloudSanctuary-Setup.exe'),'installer')
+ writeFileSync(join(root,'CloudSanctuary-Mac.zip'),'mac-archive')
 
  await t.test('fresh game, static assets and download',async()=>{
   for(const path of ['','?film=hold']){
@@ -37,8 +38,28 @@ test('public hold entry and installer do not require a shared login',async t=>{
   assert.match(pkg.headers.get('content-disposition')||'',/attachment.*CloudSanctuary-Setup.exe/)
   assert.equal(await pkg.text(),'installer')
   assert.equal((await get('download',{range:'bytes=1-3'})).status,206)
+  const mac=await get('download/mac',{range:'bytes=0-2'})
+  assert.equal(mac.status,206)
+  assert.equal(mac.headers.get('content-type'),'application/zip')
+  assert.match(mac.headers.get('content-disposition'),/CloudSanctuary-Mac\.zip/)
+  assert.equal(await mac.text(),'mac')
+  assert.equal((await get('download/access.key')).status,401)
   assert.equal((await get('media/forge.mp4')).status,401)
   assert.equal((await get('api/info')).status,401)
+ })
+ await t.test('title defers movie bytes; only public media may use the internal delivery route',async()=>{
+  const html=await (await get('')).text()
+  assert.match(html,/<video id="master"[^>]*preload="metadata"/)
+  const via={'x-lotus-accel':'1'}
+  const media=await get('media/reel.svg',via)
+  assert.equal(media.headers.get('x-accel-redirect'),'/boundary/six/_media/reel.svg')
+  assert.equal(await media.text(),'')
+  for(const path of ['download','hold.mjs','media/forge.mp4','art/'+'a'.repeat(32)+'.mp4','_media/reel.svg']){
+   assert.equal((await get(path,via)).headers.has('x-accel-redirect'),false,path)
+  }
+  const local=await get('media/reel.svg',{range:'bytes=0-15'})
+  assert.equal(local.status,206)
+  assert.equal((await local.arrayBuffer()).byteLength,16)
  })
  await t.test('web interaction keeps confirmation, film scope and pass accounting',async()=>{
   assert.deepEqual(await (await post('branches',{reel})).json(),{branches:[]})
