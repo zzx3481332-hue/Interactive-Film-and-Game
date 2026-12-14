@@ -284,6 +284,47 @@ try:
    if name=='lamp':page.wait_for_timeout(810)
    if name=='eyes':page.mouse.move(x-48,y+12,steps=8)
    page.mouse.up()
+  if '--score' in sys.argv:
+   assert '1215-mix1' in check('master.currentSrc')
+   check("""async()=>{
+    const ctx=new AudioContext(), analyser=ctx.createAnalyser()
+    ctx.createMediaElementSource(master).connect(analyser).connect(ctx.destination)
+    const data=new Float32Array(analyser.fftSize)
+    window.level=()=>{analyser.getFloatTimeDomainData(data);return Math.max(...data.map(Math.abs))}
+    await ctx.resume()
+   }""")
+   def quiet():
+    wait('master.paused && !master.seeking && level()===0')
+    position=check('master.currentTime')
+    page.wait_for_timeout(240)
+    assert check('master.paused && level()===0') and check('master.currentTime')==position
+   wait("!master.muted && !master.paused && level()>.002")
+   page.mouse.click(720,405)
+   quiet()
+   page.keyboard.press('Space')
+   wait('!master.paused && level()>.002')
+   page.keyboard.press('Space')
+   quiet()
+   click('#resume')
+   check('master.currentTime=100.2')
+   wait("game.dataset.mode==='held'")
+   quiet()
+   assert check('master.currentTime')==100.75
+   gesture('hand')
+   wait("game.dataset.mode==='touch' && !take.paused")
+   quiet()
+   check('take.currentTime=take.duration-.15')
+   wait("game.dataset.mode==='held'")
+   quiet()
+   click('#resume')
+   wait('!master.paused && master.currentTime>100.8 && level()>.002')
+   wait("game.dataset.mode==='rescue'")
+   quiet()
+   page.mouse.click(71,372)
+   wait("game.dataset.mode==='final' && master.currentTime>104.5 && level()>.002")
+   assert not renders and not errors,errors
+   print('PASS Chrome: main PCM, click/space pause, held, touch, fall, form silence and final audio')
+   sys.exit(0)
   if '--nodes' in sys.argv:
    check("master.currentTime=100.15")
    wait("game.dataset.mode==='held' && master.paused && !master.seeking")
@@ -436,7 +477,9 @@ try:
   if '--balance' in sys.argv:
    assert check('document.documentElement.hasAttribute("data-desktop")')
    click('#fork')
-   wait('cost.textContent.includes("共享余")',12000)
+   wait('cost.textContent.includes("本机剩余")',12000)
+   if '--fresh-device' in sys.argv:
+    assert check('remaining.textContent.includes("20") && cost.textContent.includes("6")')
    print('Connected:',page.inner_text('#cost'),flush=True)
    page.route('**/api/branches',lambda r:r.fulfill(json={'branches':[],'balance':{'story':0,'video':0}}))
    page.reload(wait_until='domcontentloaded')

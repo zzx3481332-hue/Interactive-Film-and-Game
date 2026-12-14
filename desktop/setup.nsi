@@ -12,7 +12,7 @@ BrandingText "云海圣城  ·  互动电影"
 !define MUI_UNICON "..\artifacts\city.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "..\artifacts\wizard.bmp"
 !define MUI_WELCOMEPAGE_TITLE "云海圣城 · 断桥"
-!define MUI_WELCOMEPAGE_TEXT "安装六幕主片与三个互动片段。主片可离线观看，旁白与支线生成需要联网。$\r$\n$\r$\n同一安装包共享 20 次在线旁白和 6 次视频提交，重新安装不恢复次数。生成视频前会再次确认计费。请先退出正在运行的旧版本。"
+!define MUI_WELCOMEPAGE_TEXT "安装六幕主片与三个互动片段。主片可离线观看，旁白与支线生成需要联网。$\r$\n$\r$\n每台设备首次联网启用有 20 次对话、6 次视频提交。重装和升级沿用余额。生成视频前会再次确认计费。请先退出正在运行的旧版本。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\CloudSanctuary.exe"
@@ -71,7 +71,7 @@ Section
  CreateShortCut "$SMPROGRAMS\云海圣城.lnk" "$INSTDIR\CloudSanctuary.exe" "" "$INSTDIR\city.ico" 0
  CreateShortCut "$SMPROGRAMS\云海圣城（浏览器版）.lnk" "$INSTDIR\CloudSanctuary.exe" "--browser" "$INSTDIR\city.ico" 0
  WriteRegStr HKCU "${UNINST}" "DisplayName" "${APP}"
- WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.6"
+ WriteRegStr HKCU "${UNINST}" "DisplayVersion" "1.1.7"
  WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\city.ico,0"
  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  done:

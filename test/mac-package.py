@@ -7,7 +7,7 @@ app = '云海圣城.app/Contents/'
 with zipfile.ZipFile(root/'artifacts/CloudSanctuary-Mac.zip') as z:
     assert not z.testzip()
     info = plistlib.loads(z.read(app+'Info.plist'))
-    assert info['CFBundleShortVersionString'] == '1.1.6'
+    assert info['CFBundleShortVersionString'] == '1.1.7'
     assert info['CFBundlePackageType'] == 'APPL'
     assert z.read(app+'Resources/'+info['CFBundleIconFile'])[:4] == b'icns'
     main = app+'MacOS/'+info['CFBundleExecutable']
