@@ -7,13 +7,17 @@ const $=id=>document.getElementById(id)
 const game=$('game'),movie=$('master'),stage=$('stage')
 let take=$('take'),standby=$('standby')
 const key='cloudhold.v2.'
-const installed=document.documentElement.hasAttribute('data-desktop')
+const packageVersion=document.documentElement.dataset.desktop
+const installed=packageVersion!==undefined
 if(installed)setInterval(()=>fetch('alive').catch(()=>{}),30000)
 function read(name,fallback){
  try{return JSON.parse(localStorage.getItem(key+name))??fallback}catch{return fallback}
 }
 function save(name,value){
- if(name==='progress'&&value)value.edition='nodes'
+ if(name==='progress'&&value){
+  value.edition='nodes'
+  if(installed)value.packageVersion=packageVersion
+ }
  try{localStorage.setItem(key+name,JSON.stringify(value))}catch{}
 }
 // Reuse only the player's private reel, never an old playback offset.
@@ -23,6 +27,8 @@ const reel=playerKey((name,fallback)=>{
 },save)
 save('reel',reel)
 let resume=read('progress',null)
+// A previous release's checkpoint is opt-in until the player saves in this one.
+const freshByDefault=installed&&resume?.packageVersion!==packageVersion
 // Keep prior reels and budgets. Map old playback offsets by story beat.
 if(resume&&!resume.edition){
  if(resume.stage==='intro'&&resume.time){
@@ -796,7 +802,7 @@ function init(){
  }
  clock()
 }
-function startGame(fresh=false){
+function startGame(fresh=freshByDefault){
  if(mode!=='title')return
  mode='loading'
  cover.pause()
@@ -827,13 +833,14 @@ mode='title'
 soundIcon()
 $('depth').classList.add('on')
 if(resume){
- $('startGame').querySelector('span').textContent='继续游戏'
+ if(freshByDefault)$('fromStart').textContent='继续游戏'
+ else $('startGame').querySelector('span').textContent='继续游戏'
  const current=resume.stage==='final'?chapters.at(-1):chapterAt(resume.stage==='intro'?resume.time||0:hold.time)
  $('checkpoint').querySelector('span').textContent=current?.title||'云海失重'
  $('checkpoint').hidden=false
 }
 $('startGame').onclick=()=>startGame()
-$('fromStart').onclick=()=>startGame(true)
+$('fromStart').onclick=()=>startGame(!freshByDefault)
 $('startGame').disabled=false
 addEventListener('keydown',e=>{
  if(mode==='title'&&!e.repeat&&e.key==='Enter'&&e.target===document.body)startGame()

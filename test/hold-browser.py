@@ -159,6 +159,48 @@ try:
    assert check("frameCalls.join()==='fullscreen,windowed' && master.paused")
    print('PASS Chrome installed-window message contract, no browser fullscreen')
    sys.exit(0)
+  if '--start-default' in sys.argv:
+   assert '--installed' in sys.argv
+   def reopen():
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_selector('#startGame:enabled')
+    return page.inner_text('#startGame').strip()
+   def opening():
+    wait("game.dataset.mode==='film' && !master.paused && master.currentTime>.2",6000)
+    assert check('master.currentTime<2')
+   assert page.inner_text('#startGame').strip()=='开始游戏'
+   click('#startGame')
+   opening()
+   click('[data-chapter=fall]')
+   wait("game.dataset.mode==='held' && !master.seeking")
+   assert reopen()=='继续游戏'
+   reel=check("localStorage.getItem('cloudhold.v2.reel')")
+   old=check("JSON.parse(localStorage.getItem('cloudhold.v2.progress'))")
+   assert old['stage']=='held'
+   old.pop('packageVersion',None)
+   for index in range(3):
+    if index:old['packageVersion']='0.9.9'
+    check("p=>localStorage.setItem('cloudhold.v2.progress',JSON.stringify(p))",old)
+    assert reopen()=='开始游戏','old chapter is still the default after an upgrade'
+    assert reopen()=='开始游戏' and page.inner_text('#fromStart').strip()=='继续游戏'
+    if index==2:
+     click('#fromStart')
+     wait("game.dataset.mode==='held' && !master.seeking",6000)
+     assert reopen()=='继续游戏'
+     break
+    if index:page.keyboard.press('Enter')
+    else:click('#startGame')
+    opening()
+    click('[data-chapter=fall]')
+    wait("game.dataset.mode==='held' && !master.seeking")
+    assert reopen()=='继续游戏' and page.inner_text('#fromStart').strip()=='从头开始'
+    click('#startGame')
+    wait("game.dataset.mode==='held' && !master.seeking",6000)
+    assert reopen()=='继续游戏'
+   assert reel and reel==check("localStorage.getItem('cloudhold.v2.reel')")
+   assert not errors and not renders,errors
+   print('PASS Chrome: first play, legacy and versioned chapter 5 upgrade, click and Enter from opening, same-release resume and optional old save, reel preserved')
+   sys.exit(0)
   if '--music' in sys.argv:
    assert page.locator('audio#titleMusic[loop]').count()==1, 'missing looping title music'
    playing='!titleMusic.paused && !titleMusic.muted && titleMusic.currentTime>.15 && titleMusic.volume===.45'

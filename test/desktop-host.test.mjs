@@ -17,6 +17,8 @@ test('desktop serves local movie ranges, never exposes pass and does not forward
  const url='http://127.0.0.1:'+server.address().port
  const page=await (await fetch(url)).text()
  assert.ok(page.includes('data-desktop')&&!page.includes('9'.repeat(64)))
+ const version=fs.readFileSync('desktop/setup.nsi','utf8').match(/"DisplayVersion" "([0-9.]+)"/)[1]
+ assert.equal(page.match(/data-desktop="([^"]+)"/)?.[1],version)
  assert.match(page,/<h1 id="gameName"><img src="media\/city-logo\.png" alt="City Above the Clouds/)
  assert.match(page,/<link rel="icon" [^>]*href="media\/city-icon\.png"/)
  for(const path of ['media/city-logo.png','media/city-icon.png']){

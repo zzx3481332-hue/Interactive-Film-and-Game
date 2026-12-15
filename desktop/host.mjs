@@ -51,7 +51,7 @@ function relay(req,res,route,authorization){
 export function createPlayer({root,key,activity=()=>{}}){
  let authorization
  try{authorization=localAuthorization(key)}catch{ /* Offline playback still works. */ }
- const page=fs.readFileSync(path.join(root,'hold.html'),'utf8').replace('<html ','<html data-desktop ')
+ const page=fs.readFileSync(path.join(root,'hold.html'),'utf8').replace('<html ','<html data-desktop="1.1.8" ')
  return http.createServer((req,res)=>{
   const address=host+':'+req.socket.localPort
   const origin='http://'+address
